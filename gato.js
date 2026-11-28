@@ -1397,6 +1397,15 @@
   const abrirNotas = () => { descartadas = contar(); pintarGlobito(); api.abrirPanel(false); };
   document.getElementById('bAbrir').onclick = abrirNotas;
   badge.onclick = abrirNotas;
+  // aviso de actualización (lo manda main.js cuando ya bajó una versión nueva)
+  const upd = document.getElementById('upd');
+  api.on('update:estado', (d) => {
+    document.getElementById('uVer').textContent = d && d.version ? 'Versión ' + d.version : '';
+    upd.dataset.prueba = d && d.prueba ? '1' : '';
+    upd.classList.toggle('on', !!d);
+  });
+  document.getElementById('uOk').onclick = () => { upd.classList.remove('on'); if (!upd.dataset.prueba) api.actualizar(); };
+  document.getElementById('uNo').onclick = () => upd.classList.remove('on');
   document.getElementById('btnNueva').onclick = () => api.abrirPanel(true);
   document.getElementById('btnVer').onclick = () => api.abrirPanel(false);
   document.getElementById('btnSkin').onclick = () => api.siguienteSkin();
@@ -1685,7 +1694,7 @@
   document.addEventListener('mousemove', (ev) => {
     if (arrastre) { api.mover(arrastre.wx + ev.screenX - arrastre.sx, arrastre.wy + ev.screenY - arrastre.sy); return; }
     if (e.caricia && !e.demoCar) return;
-    const sobre = ev.target.closest && ev.target.closest('#bubble, #tools, #badge, #media, #mas, #menuAnim, #tareas');
+    const sobre = ev.target.closest && ev.target.closest('#bubble, #upd, #tools, #badge, #media, #mas, #menuAnim, #tareas');
     if (sobre && ev.target.closest('#tareas')) e.mouseT = -1e9;   // sobre la ventana de tareas la patita suelta el mouse
     let sobreGato = false;
     if (ev.target === cv) {

@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CANALES = ['cursor', 'key', 'click', 'wheel', 'notes:changed', 'panel:focus', 'privado', 'skin', 'lector:alarma', 'tema:changed', 'media:estado', 'leche', 'trav', 'ajustes'];
+const CANALES = ['cursor', 'key', 'click', 'wheel', 'notes:changed', 'panel:focus', 'privado', 'skin', 'lector:alarma', 'tema:changed', 'media:estado', 'leche', 'trav', 'ajustes', 'update:estado'];
 
 contextBridge.exposeInMainWorld('api', {
   notas: () => ipcRenderer.invoke('notes:list'),
@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   posicion: () => ipcRenderer.invoke('cat:pos'),
   mover: (x, y) => ipcRenderer.send('cat:move', x, y),
   soltar: () => ipcRenderer.send('cat:drop'),
+  actualizar: () => ipcRenderer.send('update:install'),   // instala la versión ya descargada y reinicia
   siguienteSkin: () => ipcRenderer.send('skin:next'),
   on: (canal, fn) => {
     if (CANALES.includes(canal)) ipcRenderer.on(canal, (_e, d) => fn(d));

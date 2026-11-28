@@ -30,6 +30,17 @@
   button { font: inherit; font-size: 12px; border: 2px solid #111; background: var(--acento); color: var(--acento-texto); border-radius: 10px; padding: 4px 10px; cursor: pointer; }
   button.sec { background: #fff; color: #111; }
   button:hover { filter: brightness(.95); }
+  /* aviso de actualización: arriba, al lado del gato */
+  #upd { display: none; position: absolute; top: 128px; left: 8px; right: 8px; z-index: 8; box-sizing: border-box; background: #fffdf3; color: #222; border: 3px solid #111; border-radius: 16px; padding: 8px 12px 9px; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+  #upd.on { display: block; animation: pop .35s ease-out; }
+  #upd::after { content: ""; position: absolute; left: 50%; bottom: -14px; margin-left: -10px; border: 10px solid transparent; border-top-color: #111; border-bottom: 0; }
+  #bubble.visible ~ #upd { top: 4px; }   /* si también está el cartel de notas sobre la cabeza, este sube para no taparlo */
+  #upd .ut { display: flex; align-items: center; gap: 8px; }
+  #upd .ui { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--acento); color: var(--acento-texto); border: 2px solid #111; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+  #upd b { display: block; font-size: 13px; line-height: 1.2; }
+  #upd small { display: block; font-size: 11px; color: #777; margin-top: 1px; }
+  #upd .fila { margin-top: 7px; }
+  #upd .fila button:first-child { flex: 1; font-weight: 700; }
   #priv { position: absolute; right: 8px; top: 8px; font-size: 11px; background: #111; color: var(--acento); border-radius: 10px; padding: 3px 8px; display: none; }
   #priv.on { display: block; }
   /* botones ＋ Nota / Notas / Skin: aparecen al pasar el cursor por el gato y se esconden solos (ver TOOLS_MS en gato.js) */
@@ -62,6 +73,10 @@
       <button id="bAbrir">Abrir</button>
       <button id="bOk" class="sec">Entendido</button>
     </div>
+  </div>
+  <div id="upd">
+    <div class="ut"><span class="ui">⬆</span><div><b>Hay una nueva actualización</b><small id="uVer"></small></div></div>
+    <div class="fila"><button id="uOk">Actualizar</button><button id="uNo" class="sec">Luego</button></div>
   </div>
   <button id="badge" title="Abrir notas">0</button>
   <div id="media">

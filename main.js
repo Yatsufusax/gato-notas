@@ -223,6 +223,7 @@ function iniciarActualizaciones() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('update-downloaded', (info) => {
     versionNueva = info.version; actualizarTray();
+    avisarActualizacion({ version: info.version });
     if (busquedaManual) { busquedaManual = false; dialog.showMessageBox({ type: 'info', message: `Versión ${info.version} lista`, detail: 'Se instala sola al cerrar el programa, o ahora desde la bandeja: "Reiniciar para actualizar".' }); }
   });
   autoUpdater.on('update-not-available', () => {
@@ -236,6 +237,9 @@ function iniciarActualizaciones() {
   setTimeout(buscar, 20000);
   setInterval(buscar, 6 * 3600 * 1000);
 }
+// cartelito al lado del gato: "Hay una nueva actualización" + botón Actualizar (d = { version, prueba? })
+function avisarActualizacion(d) { if (catWin && !catWin.isDestroyed()) catWin.webContents.send('update:estado', d); }
+ipcMain.on('update:install', () => { if (autoUpdater && versionNueva) autoUpdater.quitAndInstall(false, true); });
 function buscarActualizacion() {
   if (!autoUpdater) { dialog.showMessageBox({ type: 'info', message: 'Las actualizaciones solo funcionan en la versión instalada.' }); return; }
   busquedaManual = true;
@@ -315,6 +319,7 @@ function actualizarTray() {
     versionNueva
       ? { label: `⬆ Reiniciar para actualizar (v${versionNueva})`, click: () => autoUpdater.quitAndInstall(false, true) }
       : { label: 'Buscar actualizaciones', click: () => buscarActualizacion() },
+    { label: '🔔 Probar el aviso de actualización', click: () => avisarActualizacion({ version: '9.9.9 (prueba)', prueba: true }) },
     { label: `Versión ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: 'Salir', click: () => app.quit() }
@@ -615,7 +620,7 @@ app.whenReady().then(() => {
   setInterval(revisarRecordatorios, 3000);
   setTimeout(revisarRecordatorios, 2500);
   globalShortcut.register('Control+Alt+P', () => ponerPrivado(!config.privado));
-  catWin.webContents.once('did-finish-load', () => { catWin.webContents.send('privado', !!config.privado); catWin.webContents.send('skin', config.skin || 'negro'); enviarAjustes(); });
+  catWin.webContents.once('did-finish-load', () => { catWin.webContents.send('privado', !!config.privado); catWin.webContents.send('skin', config.skin || 'negro'); enviarAjustes(); if (versionNueva) avisarActualizacion({ version: versionNueva }); });
 });
 
 app.on('will-quit', () => {

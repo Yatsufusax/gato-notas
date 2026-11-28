@@ -42,7 +42,7 @@ Los dos usan la hoja de estilo compartida `estilo.css`, que toma todos los color
 - **Lector (`lector.html` / `lector.js`)**: hoja con la nota, candado animado que se sacude si la clave es mala y se abre si es correcta, banner de alarma con campana, fotos ampliables con flechas (← →) y Esc, botones **Copiar** y **A− / A+** (el tamaño de letra se recuerda).
 
 ## Actualizaciones automáticas por GitHub
-El programa instalado busca versiones nuevas en los *Releases* de tu repositorio de GitHub (al abrir y cada 6 horas), las baja en segundo plano y las instala solas al cerrarlo. También desde la bandeja: **Buscar actualizaciones** y, cuando ya bajó una, **Reiniciar para actualizar**.
+El programa instalado busca versiones nuevas en los *Releases* de tu repositorio de GitHub (al abrir y cada 6 horas), las baja en segundo plano y las instala solas al cerrarlo. Cuando una versión ya está lista, arriba del gato aparece un cartel **"Hay una nueva actualización"** con los botones **Actualizar** (instala y reinicia) y **Luego**. También desde la bandeja: **Buscar actualizaciones** y, cuando ya bajó una, **Reiniciar para actualizar**.
 
 **Configuración (una sola vez)**
 1. Creá un repositorio **público** en GitHub (por ejemplo `gato-notas`) y subí el proyecto.
@@ -55,6 +55,8 @@ El programa instalado busca versiones nuevas en los *Releases* de tu repositorio
     npm version patch          # sube la versión (0.4.0 → 0.4.1), la guarda y crea la etiqueta v0.4.1
     git push --follow-tags     # GitHub arma el instalador y lo publica solo (carpeta .github/workflows)
 Usá `npm version minor` para cambios grandes. Sin GitHub Actions también se puede publicar a mano: poné un token en la variable `GH_TOKEN` y ejecutá `npm run publicar`.
+
+Para ver cómo queda el cartel sin publicar nada: bandeja → **🔔 Probar el aviso de actualización**.
 
 Notas: las actualizaciones solo funcionan en la versión instalada (no con `npm start`). El instalador no está firmado, así que Windows puede mostrar el aviso de SmartScreen la primera instalación ("Más información → Ejecutar de todos modos"); las actualizaciones siguientes se aplican sin preguntar. Las notas y ajustes de tu amigo (`%APPDATA%\Gato Notas`) se conservan al actualizar.
 
