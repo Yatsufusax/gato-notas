@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Notas</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  body { padding: 0 16px 28px; min-height: 100vh; }
+
+  /* cabecera */
+  #cab { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 2px 12px; margin: 0 -2px 4px;
+         background: linear-gradient(var(--bg) 70%, transparent); backdrop-filter: blur(6px); }
+  .marca { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; background: var(--a-suave); border: 1px solid var(--a-medio); padding: 3px; object-fit: contain; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+  .marca:hover .logo { transform: rotate(-8deg) scale(1.08); }
+  h1 { font-size: 19px; line-height: 1.1; margin: 0; letter-spacing: .01em; }
+  #sub { margin: 3px 0 0; font-size: 12px; color: var(--sub); }
+  #sub b { color: var(--acento); font-weight: 600; }
+
+  /* tarjeta para escribir */
+  #comp { position: relative; background: var(--card); border: 1.5px solid var(--linea); border-radius: 18px; padding: 12px; transition: border-color .25s, box-shadow .3s; }
+  #comp:focus-within { border-color: var(--a-linea); box-shadow: 0 0 0 4px var(--a-tenue), 0 14px 34px -18px var(--a-glow); }
+  #comp.sacude { animation: sacude .4s ease; }
+  #texto { display: block; width: 100%; min-height: 100px; max-height: 240px; resize: none; border: 0; outline: none; background: transparent; color: var(--txt);
+           font: inherit; font-size: 14.5px; line-height: 1.5; padding: 4px 4px 2px; }
+  #texto::placeholder { color: #70708a; }
+  #contador { position: absolute; right: 16px; top: 10px; font-size: 11px; color: var(--sub); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #contador.on { opacity: 1; } #contador.lleno { color: var(--alerta); }
+
+  /* soltar fotos */
+  #soltar { position: absolute; inset: 0; z-index: 5; border-radius: 17px; display: grid; place-items: center; text-align: center; gap: 4px; pointer-events: none;
+            background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(3px); border: 2px dashed var(--acento); color: var(--acento); font-weight: 600; font-size: 14px;
+            opacity: 0; transform: scale(.98); transition: opacity .18s, transform .18s; }
+  #soltar.on { opacity: 1; transform: none; }
+  #soltar svg.i { width: 30px; height: 30px; margin: 0 auto 6px; display: block; }
+
+  /* miniaturas */
+  #fotos { display: flex; flex-wrap: wrap; gap: 9px; padding: 0 4px; }
+  #fotos:not(:empty) { margin: 8px 0 4px; }
+  .th { position: relative; width: 66px; height: 66px; animation: latido .35s cubic-bezier(.3, 1.6, .5, 1); }
+  .th img { width: 100%; height: 100%; object-fit: cover; border-radius: 11px; border: 2px solid var(--linea); display: block; transition: border-color .2s, transform .2s; }
+  .th:hover img { border-color: var(--acento); transform: translateY(-2px); }
+  .th button { position: absolute; top: -7px; right: -7px; width: 21px; height: 21px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--card);
+               background: #2b2b38; color: #fff; cursor: pointer; opacity: 0; transform: scale(.7); transition: opacity .15s, transform .15s, background .15s; }
+  .th:hover button, .th button:focus-visible { opacity: 1; transform: none; }
+  .th button:hover { background: #e5484d; }
+  .th button svg.i { width: 11px; height: 11px; stroke-width: 3; }
+
+  /* barra de opciones */
+  #barra { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--linea); }
+  #extras { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; cursor: pointer;
+          background: var(--card2); color: #c9c9d6; border: 1px solid var(--linea); transition: background .2s, color .2s, border-color .2s, transform .12s, box-shadow .25s; }
+  .chip:hover { border-color: var(--a-linea); color: #fff; }
+  .chip:active { transform: scale(.94); }
+  .chip.on { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); font-weight: 600; box-shadow: 0 6px 16px -8px var(--a-glow); animation: latido .3s ease; }
+  .chip .n { font-variant-numeric: tabular-nums; }
+  #enviar { white-space: nowrap; }
+  #enviar kbd { font: inherit; font-size: 10.5px; opacity: .65; border: 1px solid currentColor; border-radius: 5px; padding: 0 4px; margin-left: 2px; }
+  #enviar.ok, #enviar.ok[disabled] { background: #3ddc84; color: #062b16; opacity: 1; }
+
+  /* paneles que se despliegan */
+  .plegable { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .3s ease, opacity .25s ease, margin .3s ease; }
+  .plegable.abierto { grid-template-rows: 1fr; opacity: 1; margin-top: 10px; }
+  .plegable > div { overflow: hidden; min-height: 0; }
+  .plegable .in { padding: 2px 3px 4px; }
+  .plegable small { display: block; color: var(--sub); font-size: 11.5px; margin-top: 7px; line-height: 1.4; }
+  .clavebox { display: flex; gap: 6px; }
+  .clavebox .campo-in { flex: 1; }
+  .rapidas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .rapidas .chip { padding: 4px 10px; font-size: 12px; }
+  input[type=datetime-local] { color-scheme: dark; }
+
+  #fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
+  #aviso { font-size: 12px; color: var(--sub); line-height: 1.35; min-width: 0; transition: color .2s; }
+  #aviso.error { color: var(--error); }
+  #aviso b { color: var(--acento); font-weight: 600; }
+
+  /* filtros */
+  #filtros { display: flex; gap: 6px; margin: 20px 0 12px; overflow-x: auto; padding-bottom: 2px; }
+  .filtro { font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+            background: transparent; color: var(--sub); border: 1px solid transparent; transition: all .2s; }
+  .filtro:hover { color: #fff; background: var(--card); }
+  .filtro.on { background: var(--a-suave); color: var(--acento); border-color: var(--a-medio); font-weight: 600; }
+  .filtro .c { font-size: 11px; min-width: 18px; text-align: center; padding: 1px 6px; border-radius: 9px; background: var(--card2); color: #c4c4d2; font-variant-numeric: tabular-nums; }
+  .filtro.on .c { background: var(--acento); color: var(--acento-texto); }
+
+  /* notas */
+  #lista { display: flex; flex-direction: column; gap: 10px; }
+  .nota { position: relative; background: var(--card); border: 1px solid var(--linea); border-radius: 16px; padding: 12px 14px 12px 17px; cursor: pointer; overflow: hidden;
+          transition: transform .2s ease, border-color .2s, box-shadow .3s, opacity .25s; }
+  .nota::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--linea); transition: background .25s; }
+  .nota:hover { transform: translateY(-2px); border-color: var(--a-linea); box-shadow: 0 14px 28px -16px rgba(0, 0, 0, .8), 0 0 0 3px var(--a-tenue); }
+  .nota:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  .nota.entra { animation: entra .4s ease both; }
+  .nota.sinleer::before { background: var(--acento); box-shadow: 0 0 14px var(--a-glow); }
+  .nota.alarma::before { background: var(--alerta); box-shadow: 0 0 14px rgba(255, 180, 84, .5); }
+  .nota.leida { opacity: .62; } .nota.leida:hover { opacity: 1; }
+  .nota.recien { animation: entra .45s ease both, resalta 1.8s ease .2s; }
+  @keyframes resalta { 0% { box-shadow: 0 0 0 0 var(--a-glow); } 30% { box-shadow: 0 0 0 6px var(--a-suave), 0 0 30px var(--a-glow); } 100% { box-shadow: none; } }
+
+  .cab-n { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .estado { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--sub); }
+  .estado.sl { color: var(--acento); } .estado.al { color: var(--alerta); }
+  .estado .pto { width: 8px; height: 8px; border-radius: 50%; background: var(--acento); box-shadow: 0 0 0 0 var(--a-glow); animation: pulso 2s infinite; }
+  @keyframes pulso { 0% { box-shadow: 0 0 0 0 var(--a-glow); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .hora { font-size: 11.5px; color: #75758c; white-space: nowrap; }
+
+  .texto { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .texto.vacio { color: var(--sub); font-style: italic; }
+  .bloq { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+  .bloq .cand { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--a-suave); color: var(--acento); border: 1px solid var(--a-medio); }
+  .bloq .cand svg.i { width: 18px; height: 18px; }
+  .bloq .lin { flex: 1; display: grid; gap: 6px; }
+  .bloq .lin i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #34344a, #2a2a38); filter: blur(1.5px); }
+  .bloq .lin i:nth-child(2) { width: 78%; } .bloq .lin i:nth-child(3) { width: 52%; }
+  .bloq-t { font-size: 12px; color: var(--sub); margin: 7px 0 0; }
+
+  .pie-n { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+  .meta-n { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: #b9b9c8; background: var(--card2); border: 1px solid var(--linea); border-radius: 999px; padding: 3px 9px; }
+  .tag svg.i { width: 12px; height: 12px; }
+  .tag.al { color: var(--alerta); border-color: rgba(255, 180, 84, .35); background: rgba(255, 180, 84, .08); }
+  .acciones { display: flex; gap: 5px; align-items: center; margin-left: auto; }
+
+  #vacio { text-align: center; color: var(--sub); padding: 38px 10px; animation: entra .4s ease; }
+  #vacio .gran { font-size: 40px; display: block; margin-bottom: 8px; filter: grayscale(.2); }
+  #vacio b { display: block; color: var(--txt); font-size: 15px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+  <header id="cab">
+    <div class="marca">
+      <img class="logo" src="assets/icon.png" alt="">
+      <div><h1>Notas</h1><p id="sub">Cargando…</p></div>
+    </div>
+    <div id="temas" title="Color del tema">
+      <button class="dot" data-tema="verde" title="Verde" style="background:#cdfb5a"></button>
+      <button class="dot" data-tema="rosa" title="Rosa" style="background:#ff8ec7"></button>
+      <button class="dot" data-tema="rojo" title="Rojo" style="background:#ee3b3b"></button>
+      <button class="dot" data-tema="turquesa" title="Turquesa" style="background:#2ee6d6"></button>
+    </div>
+  </header>
+
+  <section id="comp">
+    <div id="soltar"><div><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="M21 15l-5-5L5 21"/></svg>Soltá las fotos acá</div></div>
+    <textarea id="texto" maxlength="20000" placeholder="Escribí una nota para la próxima persona que prenda la PC…"></textarea>
+    <span id="contador"></span>
+    <div id="fotos"></div>
+
+    <div id="barra">
+      <div id="extras">
+        <button class="chip" id="chFoto" title="Adjuntar fotos (también podés pegarlas con Ctrl+V o arrastrarlas)"></button>
+        <button class="chip" id="chClave" title="Solo quien sepa la clave podrá abrirla"></button>
+        <button class="chip" id="chAlarma" title="Se abre sola a la hora que elijas"></button>
+      </div>
+    </div>
+
+    <div class="plegable" id="pClave" inert><div><div class="in">
+      <div class="clavebox">
+        <input class="campo-in" id="clave" type="text" autocomplete="off" spellcheck="false" placeholder="Clave que solo sabrá quien debe leerla">
+        <button class="btn sec icono" id="ojoClave" type="button" title="Mostrar u ocultar la clave"></button>
+      </div>
+      <small>La nota se guarda cifrada. Si se olvida la clave, no se puede recuperar.</small>
+    </div></div></div>
+
+    <div class="plegable" id="pAlarma" inert><div><div class="in">
+      <div class="rapidas" id="rapidas"></div>
+      <input class="campo-in" id="alarma" type="datetime-local">
+      <small>La nota se abrirá sola, con un pitido, a esa hora (hora de esta PC).</small>
+    </div></div></div>
+
+    <div id="fila">
+      <span id="aviso"></span>
+      <button class="btn grande" id="enviar"></button>
+    </div>
+  </section>
+
+  <nav id="filtros"></nav>
+  <section id="lista"></section>
+  <div id="vacio" hidden></div>
+
+<script src="tema.js"></script>
+<script src="notas.js"></script>
+</body>
+</html>

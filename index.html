@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Gato</title>
+<style>
+  :root { --acento: #cdfb5a; --acento-texto: #111; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font-family: "Segoe UI", system-ui, sans-serif; }
+  #wrap { position: relative; height: 100%; box-sizing: border-box; padding-bottom: 16px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  #gato { width: 340px; height: 376px; display: block; cursor: grab; }
+  #gato.arrastrando { cursor: grabbing; }
+  #bubble {
+    display: none; position: relative; box-sizing: border-box; width: 250px;
+    background: #fffdf3; color: #222; border: 3px solid #111; border-radius: 16px; padding: 10px 12px; margin-bottom: 14px;
+    box-shadow: 0 4px 12px rgba(0,0,0,.35);
+  }
+  #bubble.visible { display: block; }
+  #bubble::after { content: ""; position: absolute; left: 50%; bottom: -14px; margin-left: -10px; border: 10px solid transparent; border-top-color: #111; border-bottom: 0; }
+  #bTexto { font-size: 14px; font-weight: 600; line-height: 1.3; }
+  /* globito con el número de notas (tipo WhatsApp). Para moverlo: cambiá margin-left / bottom (van pegados al gato, no al borde de la ventana) */
+  #badge {
+    display: none; position: absolute; left: 50%; margin-left: 56px; bottom: 317px; z-index: 5;
+    min-width: 30px; height: 30px; padding: 0 8px; border-radius: 15px; border: 3px solid #fff;
+    background: #25d366; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.5);
+  }
+  #badge.visible { display: block; animation: pop .35s ease-out; }
+  @keyframes pop { 0% { transform: scale(.3); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  .fila { display: flex; gap: 6px; margin-top: 8px; }
+  button { font: inherit; font-size: 12px; border: 2px solid #111; background: var(--acento); color: var(--acento-texto); border-radius: 10px; padding: 4px 10px; cursor: pointer; }
+  button.sec { background: #fff; color: #111; }
+  button:hover { filter: brightness(.95); }
+  #priv { position: absolute; right: 8px; top: 8px; font-size: 11px; background: #111; color: var(--acento); border-radius: 10px; padding: 3px 8px; display: none; }
+  #priv.on { display: block; }
+  /* botones ＋ Nota / Notas / Skin: aparecen al pasar el cursor por el gato y se esconden solos (ver TOOLS_MS en gato.js) */
+  #tools { position: absolute; left: 50%; margin-left: -172px; bottom: 126px; display: flex; flex-direction: column; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #tools.on { opacity: 1; pointer-events: auto; }
+  /* controles de música: aparecen debajo del teclado solo si hay algo reproduciéndose (Windows lo informa; ver media.ps1) */
+  #media { display: none; position: absolute; left: 213px; transform: translateX(-50%); bottom: 0; z-index: 4; gap: 4px; align-items: center; padding: 2px 5px; background: rgba(20,20,26,.9); border: 1px solid #111; border-radius: 13px; }
+  #media.on { display: flex; }
+  #media button { width: 24px; height: 18px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; background: var(--acento); color: var(--acento-texto); }
+  #media svg { width: 11px; height: 11px; fill: currentColor; }
+  #media .sep { width: 1px; height: 12px; background: #666; margin: 0 2px; }
+  /* botón ＋ junto al teclado (a la derecha): abre el menú para probar todas las animaciones */
+  #mas { position: absolute; right: 2px; bottom: 100px; z-index: 6; width: 24px; height: 24px; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1; opacity: .55; transition: opacity .15s; }
+  #mas:hover, #mas.abierto { opacity: 1; }
+  #menuAnim { display: none; position: absolute; top: 4px; left: 8px; right: 8px; z-index: 7; box-sizing: border-box;
+    background: rgba(255,253,243,.97); border: 3px solid #111; border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+  #menuAnim.on { display: block; }
+  #menuAnim h4 { margin: 6px 2px 3px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #777; }
+  #menuAnim h4:first-child { margin-top: 0; }
+  #menuAnim .chips { display: grid; gap: 4px; }
+  #menuAnim button { width: 100%; text-align: center; padding: 4px 2px; font-size: 11.5px; white-space: nowrap; border-radius: 9px; background: #fff; color: #111; }
+  #menuAnim button:hover { background: var(--acento); color: var(--acento-texto); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="bubble">
+    <div id="bTexto"></div>
+    <div class="fila">
+      <button id="bAbrir">Abrir</button>
+      <button id="bOk" class="sec">Entendido</button>
+    </div>
+  </div>
+  <button id="badge" title="Abrir notas">0</button>
+  <div id="media">
+    <button id="mPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button id="mPlay" title="Pausa / reproducir"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
+    <button id="mNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+    <span class="sep"></span>
+    <button id="mVolDown" title="Bajar volumen"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 9.5a4 4 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="mVolUp" title="Subir volumen"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  </div>
+  <button id="mas" title="Probar animaciones">＋</button>
+  <div id="menuAnim"></div>
+  <div id="priv">🔒 modo privado</div>
+  <canvas id="gato"></canvas>
+  <div id="tools">
+    <button id="btnNueva">＋ Nota</button>
+    <button id="btnVer" class="sec">Notas</button>
+    <button id="btnSkin" class="sec">🎨 Skin</button>
+  </div>
+</div>
+<script src="tema.js"></script>
+<script src="gato.js"></script>
+</body>
+</html>

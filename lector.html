@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Nota</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+
+  /* alarma */
+  #alarma { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 20px; background: var(--acento); color: var(--acento-texto); font-weight: 700; animation: baja .35s ease; }
+  #alarma.on { display: flex; }
+  #alarma .t { display: flex; align-items: center; gap: 10px; }
+  #alarma .camp { position: relative; width: 30px; height: 30px; display: grid; place-items: center; }
+  #alarma .camp::before, #alarma .camp::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid currentColor; opacity: 0; animation: onda 1.6s infinite; }
+  #alarma .camp::after { animation-delay: .8s; }
+  #alarma .camp svg.i { width: 20px; height: 20px; animation: toca .8s ease-in-out infinite; transform-origin: 50% 10%; }
+  #alarma .btn { background: var(--acento-texto); color: var(--acento); }
+  @keyframes baja { from { transform: translateY(-100%); } to { transform: none; } }
+  @keyframes onda { 0% { transform: scale(.5); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
+  @keyframes toca { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(16deg); } 40% { transform: rotate(-14deg); } 60% { transform: rotate(9deg); } 80% { transform: rotate(-6deg); } }
+
+  #scroll { flex: 1; overflow-y: auto; padding: 26px 24px 30px; }
+  #cont { max-width: 700px; margin: 0 auto; }
+
+  /* la hoja con la nota */
+  #nota { position: relative; background: var(--card); border: 1px solid var(--linea); border-radius: 20px; padding: 26px 30px 30px; overflow: hidden; animation: entra .45s ease both;
+          box-shadow: 0 24px 50px -30px rgba(0, 0, 0, .9); }
+  #nota::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: linear-gradient(90deg, var(--acento), color-mix(in srgb, var(--acento) 30%, transparent)); }
+  #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 18px; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #c0c0cf; background: var(--card2); border: 1px solid var(--linea); border-radius: 999px; padding: 4px 11px; }
+  .tag svg.i { width: 13px; height: 13px; }
+  .tag.ac { color: var(--acento); background: var(--a-suave); border-color: var(--a-medio); }
+  .tag.al { color: var(--alerta); background: rgba(255, 180, 84, .08); border-color: rgba(255, 180, 84, .35); }
+  #texto { white-space: pre-wrap; word-break: break-word; font-size: 18px; line-height: 1.7; transition: font-size .15s; }
+  #galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-top: 24px; }
+  #galeria:empty { display: none; }
+  #galeria button { padding: 0; border: 2px solid var(--linea); background: var(--card2); border-radius: 13px; overflow: hidden; cursor: zoom-in; aspect-ratio: 4 / 3; transition: transform .2s, border-color .2s, box-shadow .25s; animation: entra .4s ease both; }
+  #galeria button:hover { transform: translateY(-3px) scale(1.015); border-color: var(--acento); box-shadow: 0 14px 26px -14px var(--a-glow); }
+  #galeria img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* candado */
+  #candado { max-width: 360px; margin: 34px auto 0; text-align: center; background: var(--card); border: 1px solid var(--linea); border-radius: 22px; padding: 30px 26px 28px; animation: entra .4s ease both; }
+  #candado.sacude { animation: sacude .45s ease; }
+  #llave { width: 84px; height: 84px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 50%; background: var(--a-suave); border: 1.5px solid var(--a-medio); color: var(--acento); box-shadow: 0 0 40px -8px var(--a-glow); }
+  #llave svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  #grillete { transform-box: fill-box; transform-origin: 100% 100%; transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+  #llave.abierta { background: var(--acento); color: var(--acento-texto); }
+  #llave.abierta #grillete { transform: translateY(-3px) rotate(-26deg); }
+  #candado h2 { margin: 0 0 4px; font-size: 18px; }
+  #candado p { margin: 0 0 16px; color: var(--sub); font-size: 13.5px; }
+  .clavebox { display: flex; gap: 6px; margin-bottom: 8px; }
+  .clavebox .campo-in { text-align: center; font-size: 15px; letter-spacing: .06em; }
+  .clavebox .btn.icono { height: auto; width: 42px; }
+  #err { color: var(--error); font-size: 12.5px; min-height: 18px; margin-bottom: 8px; }
+  #candado .btn.grande { width: 100%; }
+
+  #msg { text-align: center; color: var(--sub); margin-top: 60px; font-size: 15px; }
+  #msg .gran { font-size: 44px; display: block; margin-bottom: 10px; }
+
+  /* barra inferior */
+  #pie { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 20px; border-top: 1px solid var(--linea); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); }
+  #herr { display: flex; gap: 6px; align-items: center; }
+  #herr[hidden] { display: none; }
+  #herr .sep { width: 1px; height: 18px; background: var(--linea); margin: 0 4px; }
+  #herr .btn { font-weight: 600; }
+  #copiar.ok { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); }
+
+  /* foto ampliada */
+  #zoom { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(8, 8, 12, .94); backdrop-filter: blur(6px); cursor: zoom-out; }
+  #zoom.on { display: flex; animation: aparece .2s ease; }
+  @keyframes aparece { from { opacity: 0; } to { opacity: 1; } }
+  #zoom img { max-width: 92%; max-height: 90%; object-fit: contain; border-radius: 10px; box-shadow: 0 30px 80px rgba(0, 0, 0, .7); cursor: default; animation: entra .25s ease; }
+  .zb { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.15); background: rgba(30, 30, 40, .85); color: #fff; cursor: pointer; transition: background .2s, color .2s, transform .15s; }
+  .zb:hover { background: var(--acento); color: var(--acento-texto); transform: scale(1.08); }
+  .zb svg.i { width: 20px; height: 20px; }
+  #zPrev { left: 18px; top: 50%; margin-top: -22px; } #zNext { right: 18px; top: 50%; margin-top: -22px; } #zCerrar { right: 18px; top: 18px; }
+  #zCont { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #ddd; background: rgba(30, 30, 40, .85); border: 1px solid rgba(255,255,255,.12); padding: 4px 13px; border-radius: 999px; }
+</style>
+</head>
+<body>
+  <div id="alarma">
+    <span class="t"><span class="camp" id="campana"></span>Recordatorio</span>
+    <button class="btn chico" id="silenciar"></button>
+  </div>
+
+  <div id="scroll"><div id="cont">
+    <div id="candado" hidden>
+      <div id="llave"><svg viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10.5" rx="3"/><path id="grillete" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.7" r="1.2" fill="currentColor" stroke="none"/></svg></div>
+      <h2>Nota protegida</h2>
+      <p>Escribí la clave para poder leerla.</p>
+      <div class="clavebox">
+        <input class="campo-in" id="clave" type="password" autocomplete="off" placeholder="Clave">
+        <button class="btn sec icono" id="ojo" type="button" title="Mostrar u ocultar la clave"></button>
+      </div>
+      <div id="err"></div>
+      <button class="btn grande" id="abrir">Abrir nota</button>
+    </div>
+
+    <div id="nota" hidden>
+      <div id="chips"></div>
+      <div id="texto"></div>
+      <div id="galeria"></div>
+    </div>
+    <div id="msg" hidden></div>
+  </div></div>
+
+  <div id="pie">
+    <div id="herr" hidden>
+      <button class="btn sec chico" id="copiar"></button>
+      <span class="sep"></span>
+      <button class="btn sec chico" id="fMenos" title="Letra más chica" style="font-size:12px">A−</button>
+      <button class="btn sec chico" id="fMas" title="Letra más grande" style="font-size:15px">A+</button>
+    </div>
+    <span></span>
+    <button class="btn sec" id="cerrar">Cerrar</button>
+  </div>
+
+  <div id="zoom">
+    <img alt="">
+    <button class="zb" id="zPrev" title="Anterior"></button>
+    <button class="zb" id="zNext" title="Siguiente"></button>
+    <button class="zb" id="zCerrar" title="Cerrar"></button>
+    <span id="zCont"></span>
+  </div>
+<script src="tema.js"></script>
+<script src="lector.js"></script>
+</body>
+</html>
