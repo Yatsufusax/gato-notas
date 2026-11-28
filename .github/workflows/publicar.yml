@@ -5,6 +5,7 @@ name: Publicar versión
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:      # también se puede lanzar a mano desde la pestaña Actions → Run workflow
 
 jobs:
   windows:
