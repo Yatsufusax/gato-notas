@@ -1615,16 +1615,27 @@
   const mediaBar = document.getElementById('media');
   const mPlay = document.getElementById('mPlay'), mTit = document.getElementById('mTit'), mArt = document.getElementById('mArt'), mProg = document.getElementById('mProg');
   const mInput = document.getElementById('mInput');
+  const mCover = document.getElementById('mCover'), mImg = document.getElementById('mImg');
   const resBox = document.getElementById('resultados');
   const ICO_PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>';
   const ICO_PAUSA = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
-  let mediaOcultar = null, hayMedia = false, buscando = false, mediaAct = null, busqSeq = 0;
+  const ICO_VOL = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const ICO_MUDO = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  let mediaOcultar = null, hayMedia = false, buscando = false, volumenAbierto = false, mediaAct = null, busqSeq = 0;
   let realMus = { m: false, s: false }, demoMus = false;   // música de verdad / walkman de prueba (menú ＋)
   const aplicarMus = () => { e.musica = realMus.m || demoMus; e.sonando = realMus.s || demoMus; };
   function refrescarBarra() {
+    if (!hayMedia && !buscando) volumenAbierto = false;
+    if (!hayMedia && buscando) { ponerTxt(mTit, 'Buscar música'); ponerTxt(mArt, 'Escribí una canción o artista'); ponerPortada(''); }
     mediaBar.classList.toggle('on', hayMedia || buscando);
     mediaBar.classList.toggle('buscando', buscando);
+    mediaBar.classList.toggle('volumen', volumenAbierto);
     mediaBar.classList.toggle('con-prog', hayMedia && !!mediaAct && mediaAct.dur > 0);
+  }
+  // portada (minifoto): llega como imagen chica ya descargada por main.js; si no hay, queda el cuadrito de color con la nota
+  function ponerPortada(url) {
+    if (url) { if (mImg.dataset.u !== url) { mImg.src = url; mImg.dataset.u = url; } mCover.classList.add('foto'); }
+    else { mImg.removeAttribute('src'); mImg.dataset.u = ''; mCover.classList.remove('foto'); }
   }
   // título y artista en una línea angosta: si no entran, se deslizan (ver .marq en index.html)
   function ponerTxt(el, txt) {
@@ -1649,7 +1660,8 @@
     realMus = { m: !!(suena || pausa), s: !!suena }; aplicarMus();   // el gatito se pone el walkman mientras haya música
     hayMedia = !!(suena || pausa);
     if (!hayMedia) { mediaAct = null; refrescarBarra(); return; }
-    mediaAct = { estado: m.estado, pos: Number(m.pos) || 0, dur: Number(m.dur) || 0, t0: Date.now() };
+    mediaAct = { estado: m.estado, pos: Number(m.pos) || 0, dur: Number(m.dur) || 0, t0: Date.now(), app: m.app || '' };
+    ponerPortada(typeof m.portada === 'string' && m.portada.startsWith('data:image/') ? m.portada : '');
     mPlay.innerHTML = suena ? ICO_PAUSA : ICO_PLAY;
     ponerTxt(mTit, m.titulo || 'Reproduciendo');
     ponerTxt(mArt, m.artista || '');
@@ -1713,6 +1725,28 @@
   document.getElementById('btnMus').onclick = abrirBusqueda;
   document.getElementById('mIr').onclick = buscarAhora;
   document.getElementById('mCerrar').onclick = cerrarBusqueda;
+  // volumen: con la música del gato se ajusta con un deslizador (se recuerda); con otra app (Spotify, YouTube en el navegador…) el botón silencia/activa el sonido de Windows
+  const mVolR = document.getElementById('mVolR'), mMute = document.getElementById('mMute');
+  let volumen = 100, volAntes = 100, volCierre = null;
+  try { const v = Number(localStorage.getItem('gatoVol')); if (isFinite(v) && v >= 0 && v <= 100 && localStorage.getItem('gatoVol') !== null) volumen = v; } catch {}
+  mVolR.value = volumen;
+  api.volumenMusica(volumen / 100);
+  const pintarVol = () => { mMute.innerHTML = Number(mVolR.value) === 0 ? ICO_MUDO : ICO_VOL; mMute.title = Number(mVolR.value) === 0 ? 'Activar sonido' : 'Silenciar'; document.getElementById('mVol').innerHTML = Number(mVolR.value) === 0 ? ICO_MUDO : ICO_VOL; };
+  const cerrarVolumen = () => { clearTimeout(volCierre); volumenAbierto = false; refrescarBarra(); };
+  const programarCierreVol = () => { clearTimeout(volCierre); volCierre = setTimeout(cerrarVolumen, 4000); };
+  function ponerVol(v) {
+    volumen = Math.max(0, Math.min(100, Math.round(v))); mVolR.value = volumen; pintarVol();
+    api.volumenMusica(volumen / 100);
+    try { localStorage.setItem('gatoVol', String(volumen)); } catch {}
+  }
+  document.getElementById('mVol').onclick = () => {
+    if (mediaAct && mediaAct.app && mediaAct.app !== 'gato') { api.mediaCmd('mute'); return; }
+    volumenAbierto = !volumenAbierto; refrescarBarra(); if (volumenAbierto) programarCierreVol();
+  };
+  mVolR.addEventListener('input', () => { ponerVol(Number(mVolR.value)); programarCierreVol(); });
+  mMute.onclick = () => { if (volumen > 0) { volAntes = volumen; ponerVol(0); } else ponerVol(volAntes || 60); programarCierreVol(); };
+  document.getElementById('mVolX').onclick = cerrarVolumen;
+  pintarVol();
   mInput.addEventListener('input', () => mInput.classList.remove('err'));
   mInput.addEventListener('keydown', (ev) => {
     ev.stopPropagation();

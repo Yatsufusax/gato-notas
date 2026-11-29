@@ -7,7 +7,7 @@
 <style>
   :root { --acento: #cdfb5a; --acento-texto: #111; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font-family: "Segoe UI", system-ui, sans-serif; }
-  #wrap { position: relative; height: 100%; box-sizing: border-box; padding-bottom: 44px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  #wrap { position: relative; height: 100%; box-sizing: border-box; padding-bottom: 84px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
   #gato { width: 340px; height: 376px; display: block; cursor: grab; }
   #gato.arrastrando { cursor: grabbing; }
   #bubble {
@@ -20,7 +20,7 @@
   #bTexto { font-size: 14px; font-weight: 600; line-height: 1.3; }
   /* globito con el número de notas (tipo WhatsApp). Para moverlo: cambiá margin-left / bottom (van pegados al gato, no al borde de la ventana) */
   #badge {
-    display: none; position: absolute; left: 50%; margin-left: 56px; bottom: 345px; z-index: 5;
+    display: none; position: absolute; left: 50%; margin-left: 56px; bottom: 385px; z-index: 5;
     min-width: 30px; height: 30px; padding: 0 8px; border-radius: 15px; border: 3px solid #fff;
     background: #25d366; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.5);
   }
@@ -44,37 +44,49 @@
   #priv { position: absolute; right: 8px; top: 8px; font-size: 11px; background: #111; color: var(--acento); border-radius: 10px; padding: 3px 8px; display: none; }
   #priv.on { display: block; }
   /* botones ＋ Nota / Notas / Skin: aparecen al pasar el cursor por el gato y se esconden solos (ver TOOLS_MS en gato.js) */
-  #tools { position: absolute; left: 50%; margin-left: -172px; bottom: 154px; display: flex; flex-direction: column; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #tools { position: absolute; left: 50%; margin-left: -172px; bottom: 194px; display: flex; flex-direction: column; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
   #tools.on { opacity: 1; pointer-events: auto; }
-  /* mini reproductor: aparece debajo del teclado si hay algo reproduciéndose (Windows lo informa; ver media.ps1) o al tocar 🎵 Música */
-  /* ancho = lo que mide entre el borde izquierdo del mouse y el borde derecho del teclado (medido sobre una captura real): left 57px, width 262px. Para moverla o cambiar el largo tocá esos dos valores (también en #resultados). */
-  #media { display: none; position: absolute; left: 57px; width: 262px; bottom: 4px; z-index: 4; box-sizing: border-box; padding: 4px 6px 5px; background: rgba(20,20,26,.92); border: 1px solid #111; border-radius: 14px; color: #fff; }
+  /* mini reproductor (estilo Windows): portada a la izquierda; a la derecha título, artista y botones; línea de progreso abajo.
+     Aparece debajo del teclado si hay algo reproduciéndose o al tocar 🎵 Música.
+     Largo = del borde izquierdo del mouse al borde derecho del teclado (medido sobre una captura real): left 57px, width 262px. Para moverla o cambiar el largo tocá esos dos valores (también en #resultados). */
+  #media { display: none; position: absolute; left: 57px; width: 262px; bottom: 4px; z-index: 4; box-sizing: border-box; padding: 7px 7px 12px; background: rgba(20,20,26,.94); border: 1px solid #111; border-radius: 14px; color: #fff; }
   #media.on { display: block; }
-  #media .fila-m, #media .fila-b { display: flex; align-items: center; gap: 5px; height: 26px; }
-  #media .fila-b { display: none; }
-  #media.buscando .fila-m { display: none; }
-  #media.buscando .fila-b { display: flex; }
-  #media .info { flex: 1; min-width: 0; line-height: 1.15; }
-  #media .tit { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; }
-  #media .art { font-size: 10px; color: #aaa; white-space: nowrap; overflow: hidden; }
+  #media .cuerpo { display: flex; gap: 8px; align-items: stretch; }
+  #media .cover { flex: none; width: 54px; height: 54px; border-radius: 8px; background: var(--acento); color: var(--acento-texto); display: grid; place-items: center; overflow: hidden; }
+  #media .cover svg { width: 22px; height: 22px; fill: currentColor; }
+  #media .cover img { display: none; width: 100%; height: 100%; object-fit: cover; }
+  #media .cover.foto img { display: block; }
+  #media .cover.foto svg { display: none; }
+  #media .col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+  #media .info { line-height: 1.2; }
+  #media .tit { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  #media .art { font-size: 10.5px; color: #aaa; white-space: nowrap; overflow: hidden; }
   #media .tit span, #media .art span { display: inline-block; }
   /* si el título no entra en el espacio angosto, se desliza de un lado a otro */
   #media .marq span { animation: marq var(--t, 6s) ease-in-out infinite alternate; }
   @keyframes marq { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(calc(-1 * var(--d, 0px))); } }
-  #media button { flex: none; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; background: transparent; color: #fff; }
+  #media .ctl, #media .fila-b, #media .fila-v { display: flex; align-items: center; gap: 4px; height: 26px; }
+  #media .ctl { justify-content: space-between; }
+  #media .fila-b, #media .fila-v { display: none; }
+  #media.buscando .ctl, #media.volumen .ctl { display: none; }
+  #media.volumen .fila-v { display: flex; }
+  #media.buscando .fila-v { display: none; }
+  #media.buscando .fila-b { display: flex; }
+  #media button { flex: none; width: 26px; height: 24px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; background: transparent; color: #fff; }
   #media button:hover { background: rgba(255,255,255,.14); filter: none; }
-  #media button.pp { width: 28px; height: 22px; background: var(--acento); color: var(--acento-texto); }
+  #media button.pp { width: 34px; height: 26px; border-radius: 13px; background: var(--acento); color: var(--acento-texto); }
   #media button.pp:hover { background: var(--acento); filter: brightness(.92); }
-  #media svg { width: 12px; height: 12px; fill: currentColor; }
-  #media .prog { display: none; height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
-  #media.con-prog:not(.buscando) .prog { display: block; }
+  #media svg { width: 13px; height: 13px; fill: currentColor; }
+  #media .prog { display: none; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+  #media.con-prog .prog { display: block; }
   #media .prog i { display: block; height: 100%; width: 0; background: var(--acento); }
-  #media input { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; border: 1px solid #555; border-radius: 9px; background: #111; color: #fff; font: inherit; font-size: 12px; padding: 0 8px; outline: none; user-select: text; }
-  #media input:focus { border-color: var(--acento); }
-  #media input.err { border-color: #ee3b3b; }
+  #media input[type=text] { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; border: 1px solid #555; border-radius: 9px; background: #111; color: #fff; font: inherit; font-size: 12px; padding: 0 8px; outline: none; user-select: text; }
+  #media input[type=text]:focus { border-color: var(--acento); }
+  #media input[type=text].err { border-color: #ee3b3b; }
+  #media input[type=range] { flex: 1; min-width: 0; height: 22px; margin: 0; padding: 0; accent-color: var(--acento); background: transparent; }
   #media button.ir { width: auto; padding: 0 9px; font-size: 11px; font-weight: 700; background: var(--acento); color: var(--acento-texto); }
   /* resultados del buscador: salen justo arriba del reproductor */
-  #resultados { display: none; position: absolute; left: 57px; width: 262px; bottom: 50px; z-index: 5; box-sizing: border-box; padding: 4px; background: rgba(20,20,26,.96); border: 1px solid #111; border-radius: 14px; color: #fff; }
+  #resultados { display: none; position: absolute; left: 57px; width: 262px; bottom: 84px; z-index: 5; box-sizing: border-box; padding: 4px; background: rgba(20,20,26,.96); border: 1px solid #111; border-radius: 14px; color: #fff; }
   #resultados.on { display: block; }
   #resultados .res { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 5px 8px; border: 0; border-radius: 10px; background: transparent; color: #fff; text-align: left; cursor: pointer; }
   #resultados .res:hover { background: rgba(255,255,255,.12); filter: none; }
@@ -88,7 +100,7 @@
   #resultados .msg button { margin-top: 6px; display: block; background: var(--acento); color: var(--acento-texto); border: 0; border-radius: 9px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
   #media button.ir:hover { background: var(--acento); filter: brightness(.92); }
   /* botón ＋ junto al teclado (a la derecha): abre el menú para probar todas las animaciones */
-  #mas { position: absolute; right: 2px; bottom: 128px; z-index: 6; width: 24px; height: 24px; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1; opacity: .55; transition: opacity .15s; }
+  #mas { position: absolute; right: 2px; bottom: 168px; z-index: 6; width: 24px; height: 24px; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1; opacity: .55; transition: opacity .15s; }
   #mas:hover, #mas.abierto { opacity: 1; }
   #menuAnim { display: none; position: absolute; top: 4px; left: 8px; right: 8px; z-index: 7; box-sizing: border-box;
     background: rgba(255,253,243,.97); border: 3px solid #111; border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
@@ -116,17 +128,28 @@
   <button id="badge" title="Abrir notas">0</button>
   <div id="resultados"></div>
   <div id="media">
-    <div class="fila-m">
-      <div class="info"><div class="tit" id="mTit"><span></span></div><div class="art" id="mArt"><span></span></div></div>
-      <button id="mPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-      <button id="mPlay" class="pp" title="Pausa / reproducir"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
-      <button id="mNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-      <button id="mBuscar" title="Buscar música"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
-    </div>
-    <div class="fila-b">
-      <input id="mInput" type="text" maxlength="200" placeholder="Buscar canción o artista" autocomplete="off" spellcheck="false">
-      <button id="mIr" class="ir" title="Buscar canciones">Buscar</button>
-      <button id="mCerrar" title="Cerrar buscador"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <div class="cuerpo">
+      <div class="cover" id="mCover"><img id="mImg" alt=""><svg viewBox="0 0 24 24"><path d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h6V3z"/></svg></div>
+      <div class="col">
+        <div class="info"><div class="tit" id="mTit"><span></span></div><div class="art" id="mArt"><span></span></div></div>
+        <div class="ctl">
+          <button id="mPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+          <button id="mPlay" class="pp" title="Pausa / reproducir"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
+          <button id="mNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+          <button id="mVol" title="Volumen"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button id="mBuscar" title="Buscar música"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="fila-b">
+          <input id="mInput" type="text" maxlength="200" placeholder="Buscar canción o artista" autocomplete="off" spellcheck="false">
+          <button id="mIr" class="ir" title="Buscar canciones">Buscar</button>
+          <button id="mCerrar" title="Cerrar buscador"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="fila-v">
+          <button id="mMute" title="Silenciar"></button>
+          <input id="mVolR" type="range" min="0" max="100" step="1" value="100" aria-label="Volumen">
+          <button id="mVolX" title="Listo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
     </div>
     <div class="prog"><i id="mProg"></i></div>
   </div>

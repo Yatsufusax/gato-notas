@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   mediaCmd: (c) => ipcRenderer.send('media:cmd', c),
   buscarMusica: (q) => ipcRenderer.invoke('musica:buscar', q),        // → { ok, items: [{ id, titulo, artista, dur }] }
   reproducirMusica: (id) => ipcRenderer.send('musica:play', id),
+  volumenMusica: (v) => ipcRenderer.send('musica:vol', v),                // 0..1, para la música que suena dentro del gato
   buscarNavegador: (q) => ipcRenderer.send('media:buscar', q),         // plan B: abre YouTube Music en el navegador
   abrirPanel: (nueva) => ipcRenderer.send('panel:open', !!nueva),
   interactivo: (v) => ipcRenderer.send('cat:interactive', !!v),

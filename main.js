@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const CAT_W = 340;
 const CAT_H = Math.round((CAT_W * 1260) / 1140);
 const WIN_W = 360;
-const MEDIA_H = 44; // espacio abajo para el mini reproductor (debajo del teclado)
+const MEDIA_H = 84; // espacio abajo para el mini reproductor (debajo del teclado)
 const WIN_H = CAT_H + 170 + MEDIA_H; // + espacio arriba para el globito
 
 if (!app.requestSingleInstanceLock()) {
@@ -432,13 +432,13 @@ function ponerMedia(v) {
   if (v) { mediaReintentos = 0; iniciarMedia(); } else detenerMedia();
   actualizarTray();
 }
-const COMANDOS_MEDIA = ['playpause', 'next', 'prev'];
+const COMANDOS_MEDIA = ['playpause', 'next', 'prev', 'mute'];
 ipcMain.handle('tema:get', () => config.tema || 'verde');
 ipcMain.on('tema:set', (_e, id) => ponerTema(id));
 ipcMain.handle('media:get', () => mediaEstado);
 ipcMain.on('media:cmd', (_e, c) => {
   if (!COMANDOS_MEDIA.includes(c)) return;
-  if (musicaActiva()) { comandoMusica(c); return; }   // suena el reproductor del gato
+  if (musicaActiva() && c !== 'mute') { comandoMusica(c); return; }   // suena el reproductor del gato
   if (media && media.stdin.writable) media.stdin.write(c + '\n');
 });
 // ---------- reproductor propio (buscador + reproducción dentro del gato) ----------
@@ -450,6 +450,8 @@ let musicaEstado = null;
 let musicaPoll = null;
 let musicaUlt = { clave: '', pos: 0, t: 0 };
 let musicaPausaDesde = 0;
+let musicaVol = 1;                 // volumen del reproductor propio (0..1), lo manda el deslizador del gato
+let musicaArtSrc = '', musicaArtData = '';   // portada de la canción actual (data: URL chica)
 const UA_WEB = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const hostMusicaOk = (u) => { try { const h = new URL(u).hostname; return h === 'music.youtube.com' || h.endsWith('.youtube.com') || h === 'youtube.com' || h.endsWith('.google.com') || h.endsWith('.gstatic.com'); } catch { return false; } };
 
@@ -498,6 +500,7 @@ const SCRIPT_MUSICA = `(() => {
       if (!enAdAntes) log('anuncio detectado');
     } else if (enAdAntes) { if (v) { v.muted = false; v.playbackRate = 1; } log('anuncio terminado'); }
     enAdAntes = enAd;
+    if (v && !enAd && !v.muted && typeof window.__gatoVol === 'number' && Math.abs(v.volume - window.__gatoVol) > 0.01) v.volume = window.__gatoVol;
     const ty = document.querySelector('ytmusic-you-there-renderer');   // "¿Sigues ahí?"
     if (ty) { const b = ty.querySelector('button'); if (b) { b.click(); log('apreté el aviso de sigues ahí'); } }
     if (v && !enAd && v.paused && !v.ended && window.__gatoQuierePlay && Date.now() - window.__gatoPausaUsuario > 4000 && reanud < 6) {
@@ -529,7 +532,7 @@ function crearMusicWin() {
   musicWin.once('ready-to-show', () => { try { if (musicaActiva()) musicWin.showInactive(); } catch {} });
   const wc = musicWin.webContents;
   wc.setAudioMuted(false);
-  wc.on('dom-ready', () => { wc.executeJavaScript(SCRIPT_MUSICA).catch(() => {}); });
+  wc.on('dom-ready', () => { wc.executeJavaScript(SCRIPT_MUSICA).then(() => aplicarVolumenMusica()).catch(() => {}); });
   wc.on('console-message', (...a) => { const msg = a[0] && typeof a[0].message === 'string' ? a[0].message : a[2]; if (typeof msg === 'string' && msg.startsWith('[GATO]')) logMusica(msg.slice(7)); });
   wc.on('media-started-playing', () => logMusica('main: empezó a sonar'));
   wc.on('media-paused', () => logMusica('main: pausado'));
@@ -546,6 +549,7 @@ function crearMusicWin() {
 
 function detenerPollMusica() {
   clearInterval(musicaPoll); musicaPoll = null;
+  musicaArtSrc = ''; musicaArtData = '';
   musicaEstado = null; musicaUlt = { clave: '', pos: 0, t: 0 };
   emitirMedia();
 }
@@ -559,10 +563,12 @@ function iniciarPollMusica() {
       r = await musicWin.webContents.executeJavaScript(`(() => {
         const v = document.querySelector('video'); if (!v) return null;
         const md = navigator.mediaSession && navigator.mediaSession.metadata;
-        return { paused: v.paused, pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, titulo: md ? md.title : '', artista: md ? md.artist : '' };
+        return { paused: v.paused, pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, titulo: md ? md.title : '', artista: md ? md.artist : '', art: md && md.artwork ? Array.from(md.artwork).map((a) => ({ src: a.src, sizes: a.sizes })) : [] };
       })()`);
     } catch { return; }
     if (!r || !r.titulo) return;   // todavía cargando
+    const artSrc = elegirPortada(r.art);
+    if (artSrc !== musicaArtSrc) { musicaArtSrc = artSrc; musicaArtData = ''; if (artSrc) cargarPortada(artSrc); }
     const estado = r.paused ? 'Paused' : 'Playing';
     const pos = Math.round(r.pos), dur = Math.round(r.dur);
     const clave = [estado, r.titulo, r.artista, dur].join('|');
@@ -570,13 +576,48 @@ function iniciarPollMusica() {
     const esperada = musicaUlt.pos + (estado === 'Playing' ? (ahora - musicaUlt.t) / 1000 : 0);
     if (clave !== musicaUlt.clave || Math.abs(pos - esperada) > 2.5) {
       musicaUlt = { clave, pos, t: ahora };
-      musicaEstado = { estado, titulo: String(r.titulo).slice(0, 200), artista: String(r.artista || '').slice(0, 200), app: 'gato', pos, dur };
+      musicaEstado = { estado, titulo: String(r.titulo).slice(0, 200), artista: String(r.artista || '').slice(0, 200), app: 'gato', pos, dur, portada: musicaArtData };
       emitirMedia();
     }
     // en pausa más de 5 minutos: cierra la ventana oculta para no gastar memoria
     if (estado === 'Paused') { if (!musicaPausaDesde) musicaPausaDesde = ahora; else if (ahora - musicaPausaDesde > 5 * 60 * 1000) { try { musicWin.destroy(); } catch {} musicaPausaDesde = 0; } }
     else musicaPausaDesde = 0;
   }, 1000);
+}
+
+function aplicarVolumenMusica() {
+  if (!musicaActiva()) return;
+  musicWin.webContents.executeJavaScript('window.__gatoVol=' + musicaVol + ';(()=>{const v=document.querySelector("video");if(v&&!v.muted)v.volume=' + musicaVol + ';})()').catch(() => {});
+}
+ipcMain.on('musica:vol', (_e, v) => {
+  v = Number(v); if (!isFinite(v)) return;
+  musicaVol = Math.max(0, Math.min(1, v));
+  aplicarVolumenMusica();
+});
+// Portada: se baja la imagen chica que YouTube Music publica para la canción y se manda al gato como data: URL (solo hosts de imágenes de Google/YouTube, máx. 600 KB)
+const hostPortadaOk = (u) => { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(googleusercontent\.com|ggpht\.com|ytimg\.com)$/.test(x.hostname); } catch { return false; } };
+function elegirPortada(lista) {
+  if (!Array.isArray(lista)) return '';
+  let mejor = '', mw = -1;
+  for (const a of lista) {
+    if (!a || typeof a.src !== 'string' || !hostPortadaOk(a.src)) continue;
+    const w = parseInt(String(a.sizes || '').split('x')[0], 10) || 0;
+    if (w > mw) { mw = w; mejor = a.src; }
+  }
+  return mejor;
+}
+async function cargarPortada(src) {
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const res = await net.fetch(src, { signal: ctl.signal, headers: { 'User-Agent': UA_WEB } });
+    const ct = String(res.headers.get('content-type') || '');
+    if (!res.ok || !/^image\/(jpeg|png|webp)/.test(ct)) return;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > 600 * 1024 || src !== musicaArtSrc) return;   // muy pesada, o ya cambió la canción
+    musicaArtData = 'data:' + ct.split(';')[0] + ';base64,' + buf.toString('base64');
+    if (musicaEstado) { musicaEstado = { ...musicaEstado, portada: musicaArtData }; emitirMedia(); }
+  } catch {} finally { clearTimeout(to); }
 }
 
 function comandoMusica(c) {
