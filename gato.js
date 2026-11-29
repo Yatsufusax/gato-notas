@@ -42,13 +42,17 @@
   // travesuras en reposo: al cumplirse la inactividad el gato elige una al azar (pesos = chance relativa, nunca repite la anterior).
   // Si después de terminar sigue sin pasar nada, hace otra a los 'entre' ms, hasta que se duerma. Cada una tiene su duración (dur, ms).
   const TRAV = {
-    pesos: { lamer: 1.2, leche: 1.2, bostezo: 1, estirar: 1, rascar: 1 },
+    pesos: { lamer: 1.2, leche: 1.2, bostezo: 1, estirar: 1, rascar: 1, pelota: 1.1, caja: 1 },
     entre: [7000, 12000],
     bostezo: { dur: 2800 },
     estirar: { dur: 3800, baja: 900 },
     rascar: { dur: 3800, sube: 700, baja: 700, periodo: 200 },
+    pelota: { dur: 12000 },                                 // el teclado y el mouse se corren, llega una pelota roja y la va golpeando de un lado a otro
+    caja: { dur: 14000 },                                   // el teclado y el mouse se corren, sube una caja y el gato se asoma (se esconde y vuelve a asomarse)
     limpiar: { dur: 4600 }                                  // lavarse la carita después de tomar leche
   };
+  const PEL = { entra: 950, golpe: 1500, n: 6, xi: 395, xd: 635, y: 806, r: 30 };   // pelota: ms que tarda en llegar · ms por golpe · golpes · extremos izquierdo y derecho · altura del piso · radio
+  const CAJA = { x0: 262, w: 500, rim: 398, h: 310, baja: 110 };                      // caja: borde izquierdo, ancho, altura del borde de arriba, alto · baja: cuánto se hunde el gato dentro
   // ronroneo al acariciarlo (sonido sintetizado, no usa archivos): vol = volumen · hz = velocidad del ronroneo · espera = ms de caricia antes de empezar
   const RONRONEO = { vol: 0.5, hz: 24, espera: 400, entra: 0.45, sale: 0.5 };
   const BOCA = { x: 532, y: 301 };                        // boca (en coordenadas de la cabeza), de donde sale la lengua
@@ -132,6 +136,7 @@
     // leche: leAct = en curso · leS = platito presente · leK = teclado guardado · leH = cabeza abajo · leL = lamiendo · leP = patas en el plato · leM = nivel de leche
     // travesuras cortas: travAct = nombre · bos = bostezo (0..1) · est = estirarse · ras = rascarse la oreja · lav = lavarse la carita · lc = leche en la carita
     travAct: null, travT0: 0, travForzada: false, travPrev: null, lamForzada: false, lamChain: false,
+    escK: 0, pelS: 0, pelP: 0, pelX: -90, pelY: 806, pelXp: -90, pelAng: 0, pelTt: 0, cajB: 0, cajD: 0, cajH: 0, escR: -1, largaAct: false, largaVista: -1,
     bos: 0, est: 0, ras: 0, rasK: 0, rasPh: 0, rasLado: 1, rasOi: 0, rasOd: 0, lav: 0, lavK: 0, lavPh: 0, limK: 0, limPh: 0, lc: 0, lcIni: 0, lcT: 0,
     // gorrito (según la hora y la fecha) y música
     gorroTipo: null, gorroK: 0, proxGorro: 0, wm: 0, wb: 0, musica: false, sonando: false, reel: 0, notasMus: [], proxNota: 0, parts: [], proxPart: 0,
@@ -873,11 +878,18 @@
     if (!TRAV[nom]) return;
     e.travAct = nom; e.travT0 = t0; e.travForzada = !!manual; e.rasPh = 0; e.lavPh = 0;
     e.rasLado = Math.random() < 0.5 ? 1 : -1;
+    if (nom === 'pelota') { e.pelX = -90; e.pelXp = -90; e.pelY = PEL.y; e.pelAng = 0; e.pelTt = 0; }
     if (nom === 'limpiar') { if (manual && e.lc < 0.05) e.lc = 1; e.lcIni = e.lc; }
   }
   api.on('trav', (n) => empezarTrav(n, true));
   api.on('ajustes', (a) => { aj = { ...aj, ...a }; e.proxGorro = 0; ESTILO.contorno = aj.contorno === false ? 0 : CONTORNO_BASE; ESTILO.sombras = aj.sombras === false ? 0 : 1; });
 
+  const LARGA = { caja: 150000, pelota: 60000 };            // versión "larga" (cuando nadie usa la PC): ms que dura antes de dormirse. Cualquier movimiento del mouse o del teclado la corta
+  function empezarLarga(nom) {
+    e.lamAct = false; e.leAct = false; e.travAct = null;
+    empezarTrav(nom, false);
+    e.largaAct = true;
+  }
   function empezarLeche(manual) {
     if (e.leAct && manual) return;                           // ya está tomando
     e.leAct = true; e.leForzada = !!manual; e.leT0 = ahora(); e.leM = 1; e.lePh = 0; e.leOnda = 0; e.ondas = [];
@@ -1037,10 +1049,79 @@
     ctx.restore();
   }
 
+  // ---------- pelota roja y caja (travesuras "pelota" y "caja") ----------
+  function pelotaDib(x, y, ang, a) {
+    const R = PEL.r, TAU = Math.PI * 2;
+    ctx.save(); ctx.globalAlpha = a;
+    if (ESTILO.sombras) {                                   // sombra en el piso: se achica cuando la pelota salta
+      const alto = clamp((PEL.y - y) / 30, 0, 1);
+      ctx.save(); ctx.translate(x, PEL.y + R - 2); ctx.scale(1 - alto * 0.25, 1);
+      ctx.fillStyle = `rgba(0,0,0,${(0.34 - alto * 0.14).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(0, 0, R * 1.05, 7, 0, 0, TAU); ctx.fill(); ctx.restore();
+    }
+    ctx.translate(x, y); ctx.rotate(ang);
+    const g = ctx.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.1, 0, 0, R * 1.1);
+    g.addColorStop(0, '#ff6f60'); g.addColorStop(1, '#d42d28');
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU);
+    if (ESTILO.contorno) { ctx.strokeStyle = '#2a0e0c'; ctx.lineWidth = ESTILO.contorno * 1.6; ctx.lineJoin = 'round'; ctx.stroke(); }
+    ctx.fillStyle = g; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, R - 1, 0, TAU); ctx.clip();      // franja blanca: se nota cómo gira
+    ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, -R * 1.2, R * 0.98, 0.12 * Math.PI, 0.88 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, R * 1.2, R * 0.98, 1.12 * Math.PI, 1.88 * Math.PI); ctx.stroke();
+    ctx.restore(); ctx.restore();
+    ctx.save(); ctx.globalAlpha = a * 0.5; ctx.fillStyle = '#fff';                 // brillo fijo (no gira)
+    ctx.beginPath(); ctx.ellipse(x - R * 0.36, y - R * 0.42, R * 0.2, R * 0.12, -0.6, 0, TAU); ctx.fill(); ctx.restore();
+  }
+
+  const easeBack = (x) => 1 + 1.9 * Math.pow(x - 1, 3) + 0.9 * Math.pow(x - 1, 2);   // llega con un rebotecito
+  const cajaTopY = () => CAJA.rim + (1 - easeBack(clamp(e.cajB, 0, 1))) * 620;      // dónde está el borde de arriba de la caja (sube desde abajo)
+  function cajaDib(t) {
+    const x0 = CAJA.x0, x1 = x0 + CAJA.w, y0 = cajaTopY(), y1 = y0 + CAJA.h, a = clamp(e.cajB * 3, 0, 1);
+    const lw = ESTILO.contorno ? Math.max(ESTILO.contorno, 4) * 1.5 : 0;
+    ctx.save(); ctx.globalAlpha = a; ctx.lineJoin = 'round';
+    if (ESTILO.sombras) {
+      ctx.save(); ctx.translate((x0 + x1) / 2, CAJA.rim + CAJA.h + 8); ctx.scale(1, 0.07);
+      const gs = ctx.createRadialGradient(0, 0, 20, 0, 0, 330);
+      gs.addColorStop(0, 'rgba(0,0,0,.5)'); gs.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gs; ctx.fillRect(-330, -330, 660, 660); ctx.restore();
+    }
+    const KRAFT = '#d9ab72', LABIO = '#c58f52', TAPA = '#ecc998';
+    for (const d of [-1, 1]) {                              // solapas abiertas a los costados
+      const bx = d < 0 ? x0 : x1;
+      ctx.beginPath(); ctx.moveTo(bx, y0); ctx.lineTo(bx + d * 60, y0 + 66); ctx.lineTo(bx - d * 2, y0 + 78); ctx.closePath();
+      if (lw) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = lw; ctx.stroke(); }
+      ctx.fillStyle = TAPA; ctx.fill();
+    }
+    ctx.beginPath(); ctx.roundRect(x0, y0, CAJA.w, CAJA.h, 10);                       // frente
+    if (lw) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = lw; ctx.stroke(); }
+    ctx.fillStyle = KRAFT; ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.roundRect(x0, y0, CAJA.w, CAJA.h, 10); ctx.clip();
+    ctx.fillStyle = LABIO; ctx.fillRect(x0, y0, CAJA.w, 30);                                // labio de arriba
+    ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(x0 + CAJA.w / 2 - 28, y0, 56, CAJA.h);   // cinta
+    if (ESTILO.sombras) {
+      const g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(0.35, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.2)');
+      ctx.fillStyle = g; ctx.fillRect(x0, y0, CAJA.w, CAJA.h);
+    }
+    ctx.restore();
+    if (lw) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = lw * 0.55; ctx.beginPath(); ctx.moveTo(x0 + 3, y0 + 30); ctx.lineTo(x1 - 3, y0 + 30); ctx.stroke(); }
+    const hx = x1 - 86, hy = y1 - 82;                                                       // corazoncito abajo a la derecha
+    ctx.beginPath(); ctx.moveTo(hx, hy + 24); ctx.bezierCurveTo(hx - 44, hy - 6, hx - 24, hy - 38, hx, hy - 15); ctx.bezierCurveTo(hx + 24, hy - 38, hx + 44, hy - 6, hx, hy + 24);
+    if (lw) { ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = lw * 0.6; ctx.stroke(); }
+    ctx.fillStyle = '#e8566c'; ctx.fill();
+    ctx.restore();
+  }
+
   let tPrev = ahora();
   function frame(t) {
     const dt = Math.min(0.05, (t - tPrev) / 1000); tPrev = t;
-    if (t - e.ultimo > SUENO_MS && !e.dormido && !e.caricia) e.dormido = true;
+    if (t - e.ultimo > SUENO_MS && !e.dormido && !e.caricia && !e.largaAct) {
+      if (e.largaVista !== e.ultimo) {                       // pasó un rato sin que nadie use la PC: a veces se mete en la caja o juega con la pelota en vez de dormirse
+        e.largaVista = e.ultimo;
+        const r = Math.random();
+        if (r < 0.34) empezarLarga('caja'); else if (r < 0.54) empezarLarga('pelota'); else e.dormido = true;
+      } else e.dormido = true;
+    }
 
     e.presion = Math.max(0, e.presion - dt / 0.16);
     e.clic = Math.max(0, e.clic - dt / 0.16);
@@ -1098,13 +1179,45 @@
     // travesuras cortas: bostezo, estirarse, rascarse la oreja, lavarse la carita
     if (e.travAct && ((e.ultimo > e.travT0 && !e.travForzada) || e.dormido || e.caricia)) e.travAct = null;
     let tt = 0;
-    if (e.travAct) { tt = ahora() - e.travT0; if (tt > TRAV[e.travAct].dur) { e.travAct = null; terminaTrav(t); } }
+    if (e.travAct) { tt = ahora() - e.travT0; if (tt > (e.largaAct ? LARGA[e.travAct] : TRAV[e.travAct].dur)) { e.travAct = null; terminaTrav(t); } }
     const trav = e.travAct;
+    if (!trav) e.largaAct = false;
     const env = (x, a, h, d) => (x < a ? easeIO(x / a) : x < a + h ? 1 : x < a + h + d ? easeIO(1 - (x - a - h) / d) : 0);
     const dE = TRAV.estirar, dR = TRAV.rascar, dL = TRAV.limpiar;
     e.bos = trav === 'bostezo' ? env(tt, 700, 1000, 800) : trav === 'estirar' ? Math.sin(Math.PI * clamp((tt - 500) / (dE.dur - dE.baja - 500), 0, 1)) : 0;
     const estArriba = trav === 'estirar' && tt < dE.dur - dE.baja ? 1 : 0;
     e.est += (estArriba - e.est) * Math.min(1, dt * (estArriba ? 4.5 : 5.5));
+    // pelota y caja: el teclado (y el mouse) se corren a un costado y llega algo para jugar; al terminar vuelven saltando desde abajo
+    const enPel = trav === 'pelota', enCaj = trav === 'caja';
+    const durEsc = enPel ? (e.largaAct ? LARGA.pelota : TRAV.pelota.dur) : enCaj ? (e.largaAct ? LARGA.caja : TRAV.caja.dur) : 0;
+    const nHit = e.largaAct ? 1e9 : PEL.n;                   // en la versión larga la pelota se sigue golpeando sin parar
+    const tc = enCaj && e.largaAct && tt > 900 ? 900 + ((tt - 900) % 12000) : tt;   // en la versión larga, asomarse y esconderse se repite
+    const escFuera = (enPel || enCaj) && tt < durEsc - (enCaj ? 700 : 500) ? 1 : 0;
+    if (escFuera) { e.escK += (1 - e.escK) * Math.min(1, dt * 4.2); e.escR = -1; }
+    else if (e.escR >= 0) { e.escR += dt / 0.95; if (e.escR >= 1) { e.escR = -1; e.escK = 0; } }   // volviendo con un salto
+    else if (e.escK > 0.5) { e.escR = 0; e.escK = 0; }                                             // ya estaban afuera: arranca el salto de vuelta
+    else e.escK += (0 - e.escK) * Math.min(1, dt * 5);                                              // lo cortaron enseguida: vuelven por el costado
+    if (enPel) {                                            // dónde está la pelota ahora
+      let px, py = PEL.y;
+      if (tt < PEL.entra) { const r = tt / PEL.entra; px = -90 + (PEL.xi + 90) * (1 - Math.pow(1 - r, 3)); }
+      else {
+        const Lp = tt - PEL.entra, fin = nHit * PEL.golpe;
+        if (Lp >= fin) { const r = clamp((Lp - fin) / 1000, 0, 1); px = PEL.xi - (PEL.xi + 90) * r * r; }
+        else {
+          const i = Math.floor(Lp / PEL.golpe), u = (Lp % PEL.golpe) / PEL.golpe, a0 = i % 2 ? PEL.xd : PEL.xi, a1 = i % 2 ? PEL.xi : PEL.xd;
+          const r = clamp((u - 0.3) / 0.62, 0, 1);
+          px = a0 + (a1 - a0) * (1 - Math.pow(1 - r, 2.4)); py = PEL.y - 14 * Math.sin(Math.PI * clamp(r * 1.7, 0, 1));
+        }
+      }
+      e.pelAng += (px - e.pelXp) / PEL.r; e.pelXp = px; e.pelX = px; e.pelY = py; e.pelTt = tt;
+    }
+    e.pelS += (((enPel && tt < durEsc - 700) ? 1 : 0) - e.pelS) * Math.min(1, dt * 6);
+    e.pelP += (((enPel && tt > PEL.entra * 0.6 && tt < PEL.entra + nHit * PEL.golpe + 300 && tt < durEsc - 700) ? 1 : 0) - e.pelP) * Math.min(1, dt * 5);
+    const bump = (x, a, d) => Math.sin(Math.PI * clamp((x - a) / d, 0, 1));
+    const cajaAfuera = enCaj && tt < durEsc - 1700;           // la caja se va hacia abajo un poco antes de que vuelvan el teclado y el mouse
+    e.cajB += ((cajaAfuera ? 1 : 0) - e.cajB) * Math.min(1, dt * (cajaAfuera ? 3.2 : 4.5));
+    e.cajD += (((enCaj && tt > 900 && tt < durEsc - 1500) ? 1 : 0) - e.cajD) * Math.min(1, dt * 3.4);
+    e.cajH += ((enCaj ? Math.max(bump(tc, 5600, 1700), bump(tc, 9300, 1500)) : 0) - e.cajH) * Math.min(1, dt * 7);          // se agacha dentro de la caja y vuelve a asomarse
     const rasArriba = trav === 'rascar' && tt < dR.dur - dR.baja ? 1 : 0, rasRasca = trav === 'rascar' && tt > dR.sube && tt < dR.dur - dR.baja - 100 ? 1 : 0;
     e.ras += (rasArriba - e.ras) * Math.min(1, dt * (rasArriba ? 6 : 7)); e.rasK += (rasRasca - e.rasK) * Math.min(1, dt * 10);
     e.rasPh += dt * ((Math.PI * 2 * 1000) / dR.periodo) * e.rasK;
@@ -1143,6 +1256,8 @@
     if (e.dormido || e.cariciaV > 0.3) { tx = 0; ty = 0; }            // dormido o acariciado: mira al frente
     else if (e.lamAct) { tx = 0.55; ty = 0.75; }                       // lamiéndose: mira la patita
     else if (e.leAct) { tx = 0; ty = 0.8; }
+    else if (e.pelP > 0.05) { tx = clamp((e.pelX - 515) / 240, -1, 1); ty = 0.75; }                        // sigue la pelota con la mirada
+    else if (trav === 'caja') { tx = Math.sin(tt / 2100) * 0.8; ty = -0.1; }                               // curiosea de un lado a otro
     else if (e.travAct) { tx = 0; ty = e.travAct === 'limpiar' ? 0.6 : 0.1; }                            // tomando leche: mira el platito
     else if (mirandoTecla) {                                          // tecleando: los ojos y la cabeza van a la tecla que pisa
       const kc = toC(e.keyP);
@@ -1175,7 +1290,7 @@
     const tecleando = t - e.keyT < 900 && !e.dormido && !e.caricia;
     e.sw += ((tecleando && !usaMouse ? e.keyX : 0) - e.sw) * Math.min(1, dt * 5);
     const bxObj = usaMouse ? POSE.mouseBx + clamp(e.mx * 0.8, -24, 24) + clamp(e.hx, -1, 1) * 8 : e.sw + (e.dormido ? POSE.suenoBx : Math.sin(t / 1900) * 7);   // siempre cambia un poco el peso
-    const crObj = e.caricia ? 0 : e.leH > 0.3 ? 1 : e.est > 0.3 ? -0.5 : usaMouse ? POSE.mouseCr : tecleando ? POSE.teclaCr : e.dormido ? POSE.suenoCr : POSE.baseCr;
+    const crObj = e.caricia ? 0 : e.leH > 0.3 ? 1 : e.pelP > 0.3 ? 0.9 : e.est > 0.3 ? -0.5 : usaMouse ? POSE.mouseCr : tecleando ? POSE.teclaCr : e.dormido ? POSE.suenoCr : POSE.baseCr;
     e.bv += ((bxObj - e.bx) * 42 - e.bv * 9.5) * dt; e.bx += e.bv * dt;
     e.crv += ((crObj + e.presion * 0.2 - e.cr) * 48 - e.crv * 10) * dt; e.cr += e.crv * dt;
     e.hmv += (((usaMouse ? 1 : 0) - e.hm) * 150 - e.hmv * 14) * dt; e.hm += e.hmv * dt;
@@ -1239,13 +1354,34 @@
       puntas.der = { x: puntas.der.x + (platoX + 182 - puntas.der.x) * kp, y: puntas.der.y + (ty0 - puntas.der.y) * kp };
     }
 
+    // pelota: una patita la golpea hacia un lado, después la otra hacia el otro
+    if (e.pelP > 0.002) {
+      const Lp = (e.pelTt || 0) - PEL.entra, entre = (A, B, k) => ({ x: A.x + (B.x - A.x) * k, y: A.y + (B.y - A.y) * k });
+      for (const [lado, par] of [['izq', 0], ['der', 1]]) {
+        const dir = par ? -1 : 1, sx = par ? PEL.xd : PEL.xi, p0 = puntas[lado];
+        const iAct = Math.floor(Lp / PEL.golpe);
+        for (let i = Math.max(0, iAct - 2); i <= Math.min(nHit - 1, iAct + 2); i++) {
+          if (i % 2 !== par) continue;
+          const u = (Lp - i * PEL.golpe) / PEL.golpe;
+          if (u < -0.5 || u > 0.75) continue;
+          const alto = { x: sx - dir * 112, y: PEL.y - 44 }, toque = { x: sx - dir * 54, y: PEL.y }, sigue = { x: sx - dir * 6, y: PEL.y - 4 };
+          let g;
+          if (u < 0.2) g = entre(p0, alto, easeIO((u + 0.5) / 0.7));          // la lleva atrás y arriba para tomar impulso
+          else if (u < 0.3) g = entre(alto, toque, easeIO((u - 0.2) / 0.1));  // golpe
+          else if (u < 0.42) g = entre(toque, sigue, easeIO((u - 0.3) / 0.12));
+          else g = entre(sigue, p0, easeIO((u - 0.42) / 0.33));               // vuelve a su lugar
+          puntas[lado] = entre(p0, g, easeIO(clamp(e.pelP, 0, 1)));
+        }
+      }
+    }
+
     // cabeza y cuello: la cabeza va sobre la última articulación del rig (con retardo propio) y sigue la curva del lomo
     const cu = rig.pos[SPINE_N - 1], lomo = rig.pos[2];
     const espina = Math.atan2(cu.x - lomo.x, lomo.y - cu.y);
     const sm = e.somn * e.somn * (3 - 2 * e.somn);                                  // dormido (suavizado): la cabeza se hunde sobre el pecho
     const rot = espina * 0.6 + e.hx * 0.16 + e.sw * 0.0022 - 0.16 * e.hm + e.tilt + Math.sin(t / 2300) * 0.025 + e.cariciaV * 0.07 - sm * 0.17 + Math.sin(t / 2900) * 0.022 * sm + e.lam * 0.1 - 0.05 * e.est - 0.05 * e.bos + e.rasLado * 0.14 * e.ras + Math.sin(t * 0.00683) * 0.025 * bailo;                  // dormido: ladeada (la oreja izquierda más abajo)
-    const htx = e.hx * 24 - 42 * e.hm + e.sw * 0.3 - 16 * sm + 12 * e.lam + e.leH * 4 + e.rasLado * 10 * e.ras;
-    const hty = e.hy * 11 + 30 * e.hm + 14 * e.hk + e.cariciaV * 8 + sm * 74 + Math.sin(t / 3400 + 1) * 5 * sm + e.presion * 13 + Math.sin(t / 1300) * 1.5 + e.lam * 20 + e.lamLen * 9 + e.leH * LECHE.baja + e.leLen * 12 - 18 * e.est - 12 * e.bos + 6 * e.ras + Math.sin(t * 0.01366) * 3.2 * bailo + Math.sin(t / 38) * 1.4 * e.cariciaV;   // al lamer baja la cabeza y cabecea con cada lamida   // cada tecla: la cabeza pega un golpecito hacia abajo
+    const htx = e.hx * 24 - 42 * e.hm + e.sw * 0.3 - 16 * sm + 12 * e.lam + e.leH * 4 + e.rasLado * 10 * e.ras + (e.pelX - 515) * 0.05 * e.pelP;
+    const hty = e.hy * 11 + 30 * e.hm + 14 * e.hk + e.cariciaV * 8 + sm * 74 + Math.sin(t / 3400 + 1) * 5 * sm + e.presion * 13 + Math.sin(t / 1300) * 1.5 + e.lam * 20 + e.lamLen * 9 + e.leH * LECHE.baja + 24 * e.pelP + e.leLen * 12 - 18 * e.est - 12 * e.bos + 6 * e.ras + Math.sin(t * 0.01366) * 3.2 * bailo + Math.sin(t / 38) * 1.4 * e.cariciaV;   // al lamer baja la cabeza y cabecea con cada lamida   // cada tecla: la cabeza pega un golpecito hacia abajo
     const hcE = hs(HEAD_C);
     const hc = toC({ x: hcE.x + (cu.x - CUELLO.x) + htx, y: hcE.y + (cu.y - CUELLO.y) + hty });
     CABEZA.x = hc.x; CABEZA.y = hc.y;                        // la zona de caricia acompaña a la cabeza
@@ -1286,27 +1422,49 @@
     ctx.save();
     ctx.translate(OX, OY); ctx.scale(F, F);                 // de acá hasta el restore: unidades de diseño
 
+    const cajaTop = cajaTopY(), dropC = (CAJA.baja + 112 * e.cajH) * easeIO(clamp(e.cajD, 0, 1));
+    const catIni = () => {                                   // con la caja: el gato se hunde y solo se ve lo que queda por encima del borde
+      ctx.save();
+      if (e.cajB > 0.003) {
+        ctx.beginPath(); ctx.rect(-400, -400, W + 800, cajaTop + 402); ctx.clip();                  // solo se ve lo que queda por encima del borde: la cabecita
+        ctx.translate(0, dropC);
+      }
+    };
+    const catFin = () => ctx.restore();
+    if (ESTILO.sombras) sombraSuelo();
+    catIni();
     cola((Math.sin(t / (e.dormido ? 2200 : 900)) * (e.dormido ? 2 : 7) * Math.PI) / 180 + e.tl, dt, t);
     sombraCab = { x: 515 + (cu.x - CUELLO.x) + htx, y: hs({ x: 515, y: 365 }).y + (cu.y - CUELLO.y) + hty };
-    if (ESTILO.sombras) sombraSuelo();
     cableAtras(new DOMMatrix().translateSelf(cu.x + htx, cu.y + hty).rotateSelf((rot * 180) / Math.PI).scaleSelf(HEAD_ESC).translateSelf(-CUELLO.x, -CUELLO.y), e.wm);
     cuerpo();
     { const p1 = flex({ x: 375, y: 703 }), p2 = flex({ x: 631, y: 703 }); pie(p1.x, p1.y, -0.35); pie(p2.x, p2.y, 0.35); }               // las patitas traseras quedan clavadas: las caderas no se mueven
 
-    if (e.leK > 0.003) {                                     // el teclado se desliza hacia abajo y se desvanece mientras está el platito
-      const kk = easeIO(e.leK);
-      ctx.save(); ctx.translate(0, 200 * kk); ctx.globalAlpha = 1 - kk; teclado(); ctx.restore();
-    } else teclado();
-    mouseDib(e.mx * 0.5, e.my * 0.5, e.clic > 0.3);
-    if (ESTILO.sombras && e.leK < 0.5) {                     // el gato apoya sobre el teclado: sombra de contacto
+    catFin();
+
+    const escK = easeIO(clamp(e.escK, 0, 1)), volv = e.escR >= 0 && e.escR < 1;
+    if (volv) {                                              // vuelven con un salto desde abajo, igual que la caja (el mouse un poquito después)
+      const rk = easeBack(clamp(e.escR, 0, 1)), rm = easeBack(clamp((e.escR - 0.14) / 0.86, 0, 1));
+      ctx.save(); ctx.translate(0, (1 - rk) * 640); ctx.globalAlpha = clamp(e.escR * 4, 0, 1); teclado(); ctx.restore();
+      ctx.save(); ctx.translate(0, (1 - rm) * 640); ctx.globalAlpha = clamp((e.escR - 0.14) * 5, 0, 1); mouseDib(e.mx * 0.5, e.my * 0.5, e.clic > 0.3); ctx.restore();
+    } else {
+      if (e.leK > 0.003 || escK > 0.003) {                   // el teclado se desliza (abajo con el platito, a la derecha con la pelota y la caja) y se desvanece
+        const kk = easeIO(e.leK);
+        ctx.save(); ctx.translate(460 * escK, 200 * kk); ctx.globalAlpha = (1 - kk) * (1 - escK); teclado(); ctx.restore();
+      } else teclado();
+      if (escK > 0.003) { ctx.save(); ctx.translate(-320 * escK, 0); ctx.globalAlpha = 1 - escK; mouseDib(e.mx * 0.5, e.my * 0.5, e.clic > 0.3); ctx.restore(); }   // el mouse se va hacia la izquierda
+      else mouseDib(e.mx * 0.5, e.my * 0.5, e.clic > 0.3);
+    }
+    if (ESTILO.sombras && e.leK < 0.5 && escK < 0.5 && !(volv && e.escR < 0.7)) {                     // el gato apoya sobre el teclado: sombra de contacto
       ctx.save(); ctx.translate(505, 760); ctx.scale(KBS.s, 0.07 * KBS.s);
       const gc = ctx.createRadialGradient(0, 0, 10, 0, 0, 290);
       gc.addColorStop(0, 'rgba(0,0,0,.5)'); gc.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = gc; ctx.fillRect(-290, -290, 580, 580); ctx.restore();
     }
 
+    if (e.pelS > 0.01) pelotaDib(e.pelX, e.pelY, e.pelAng, easeIO(clamp(e.pelS, 0, 1)));
     const dibBrazos = () => { brazo('izq', puntas.izq, codoIzq, clamp(e.hm, 0, 1)); brazo('der', puntas.der, codoDer); };
     const brazosAntes = e.leH > 0.3 || e.est > 0.3 || e.ras > 0.3 || e.somn > 0.3;                        // con la cabeza abajo, las patas quedan detrás de ella
+    catIni();
     if (brazosAntes) dibBrazos();
     ctx.save();
     ctx.translate(cu.x + htx, cu.y + hty); ctx.rotate(rot); ctx.scale(HEAD_ESC, HEAD_ESC); ctx.translate(-CUELLO.x, -CUELLO.y);   // escala desde el cuello: gorros, auriculares, bigotes y leche escalan juntos
@@ -1321,7 +1479,9 @@
     if (e.leS > 0.003) platito(platoX, LECHE.plato.y, t);
     if (mCara && e.leLen > 0.02) lenguaLeche(e.leLen, platoX, LECHE.plato.y);   // después del plato: la lengua entra en la leche, no queda detrás
     if (!brazosAntes) dibBrazos();
-    for (const g of e.luces) {                               // resplandor suave por encima, para que se note aunque la patita tape la tecla
+    catFin();
+    if (e.cajB > 0.003) cajaDib(t);                          // la caja va por delante del gato: tapa el cuerpo y deja asomar la cabeza
+    for (const g of (e.escK > 0.3 || e.leK > 0.3 || volv ? [] : e.luces)) {   // resplandor suave por encima, para que se note aunque la patita tape la tecla
       const k = 1 - clamp((t - g.t0) / LUZ.ms, 0, 1), a = k * k * (3 - 2 * k);
       if (a <= 0.01) continue;
       const gm = kbm(g.x + g.w / 2, g.y + 14), cx = gm.x, cy = gm.y, rad = (34 + g.w * 0.7) * KBS.s;
@@ -1416,7 +1576,7 @@
   let demoCarT = null;
   const probar = {
     leche: () => empezarTrav('leche', true), lamer: () => empezarTrav('lamer', true), bostezo: () => empezarTrav('bostezo', true),
-    estirar: () => empezarTrav('estirar', true), rascar: () => empezarTrav('rascar', true), limpiar: () => empezarTrav('limpiar', true),
+    estirar: () => empezarTrav('estirar', true), rascar: () => empezarTrav('rascar', true), pelota: () => empezarTrav('pelota', true), caja: () => empezarTrav('caja', true), limpiar: () => empezarTrav('limpiar', true),
     dormir: () => { e.dormido = true; e.dormForz = ahora() + 9000; e.lamAct = false; e.leAct = false; e.travAct = null; },
     caricia: () => {                                       // caricia de 6 s con corazones y ronroneo
       e.dormForz = 0; despertar(); ronroneo.preparar(); e.demoCar = true; e.caricia = true;
@@ -1427,7 +1587,7 @@
     g_noche: () => { aj.gorro = 'noche'; e.proxGorro = 0; }, g_fiesta: () => { aj.gorro = 'fiesta'; e.proxGorro = 0; }, g_navidad: () => { aj.gorro = 'navidad'; e.proxGorro = 0; }
   };
   const ITEMS = [
-    ['Travesuras', 4, [['leche', '🥛 Leche'], ['limpiar', '🧼 Carita'], ['lamer', '👅 Lamerse'], ['bostezo', '🥱 Bostezo'], ['estirar', '🙆 Estirarse'], ['rascar', '🐾 Rascarse']]],
+    ['Travesuras', 4, [['leche', '🥛 Leche'], ['limpiar', '🧼 Carita'], ['lamer', '👅 Lamerse'], ['bostezo', '🥱 Bostezo'], ['estirar', '🙆 Estirarse'], ['rascar', '🐾 Rascarse'], ['pelota', '🔴 Pelota'], ['caja', '📦 Caja']]],
     ['Estados', 3, [['dormir', '😴 Dormir'], ['caricia', '💗 Caricia'], ['walkman', '🎧 Música']]],
     ['Gorritos (de prueba)', 4, [['g_noche', '🌙 Noche'], ['g_fiesta', '🎉 Fiesta'], ['g_navidad', '🎄 Navidad'], ['g_ninguno', '🚫 Ninguno'], ['g_auto', '🕒 Auto']]]
   ];

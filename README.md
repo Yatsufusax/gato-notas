@@ -42,7 +42,7 @@ Los dos usan la hoja de estilo compartida `estilo.css`, que toma todos los color
 - **Lector (`lector.html` / `lector.js`)**: hoja con la nota, candado animado que se sacude si la clave es mala y se abre si es correcta, banner de alarma con campana, fotos ampliables con flechas (← →) y Esc, botones **Copiar** y **A− / A+** (el tamaño de letra se recuerda).
 
 ## Actualizaciones automáticas por GitHub
-El programa instalado busca versiones nuevas en los *Releases* de tu repositorio de GitHub (al abrir y cada 6 horas), las baja en segundo plano y las instala solas al cerrarlo. Cuando una versión ya está lista, arriba del gato aparece un cartel **"Hay una nueva actualización"** con los botones **Actualizar** (instala y reinicia) y **Luego**. También desde la bandeja: **Buscar actualizaciones** y, cuando ya bajó una, **Reiniciar para actualizar**.
+El programa instalado busca versiones nuevas en los *Releases* de tu repositorio de GitHub (al abrir y cada 3 minutos), las baja en segundo plano y las instala solas al cerrarlo. Cuando una versión ya está lista, arriba del gato aparece un cartel **"Hay una nueva actualización"** con los botones **Actualizar** (instala y reinicia) y **Luego**. También desde la bandeja: **Buscar actualizaciones** y, cuando ya bajó una, **Reiniciar para actualizar**.
 
 **Configuración (una sola vez)**
 1. Creá un repositorio **público** en GitHub (por ejemplo `gato-notas`) y subí el proyecto.
@@ -56,7 +56,7 @@ El programa instalado busca versiones nuevas en los *Releases* de tu repositorio
     git push --follow-tags     # GitHub arma el instalador y lo publica solo (carpeta .github/workflows)
 Usá `npm version minor` para cambios grandes. Sin GitHub Actions también se puede publicar a mano: poné un token en la variable `GH_TOKEN` y ejecutá `npm run publicar`.
 
-Para ver cómo queda el cartel sin publicar nada: bandeja → **🔔 Probar el aviso de actualización**.
+Para ver cómo queda el cartel: publicando una versión nueva (se ve el cartel a los pocos minutos).
 
 Notas: las actualizaciones solo funcionan en la versión instalada (no con `npm start`). El instalador no está firmado, así que Windows puede mostrar el aviso de SmartScreen la primera instalación ("Más información → Ejecutar de todos modos"); las actualizaciones siguientes se aplican sin preguntar. Las notas y ajustes de tu amigo (`%APPDATA%\Gato Notas`) se conservan al actualizar.
 
@@ -93,3 +93,11 @@ Usalo al escribir contraseñas o al compartir pantalla.
 La letra de cada tecla solo se usa para dibujar la teclita que vuela y se descarta enseguida:
 no se guarda en disco, no se registra y no sale de la PC. El programa no usa internet.
 Las notas se guardan en `%APPDATA%\Gato Notas\notas.json` (las protegidas con clave, cifradas).
+
+## Travesuras nuevas: pelota y caja
+Salen solas cuando el gato está quieto (junto con las otras) o desde el menú ＋ → Travesuras (**🔴 Pelota**, **📦 Caja**) y la bandeja → Probar travesuras. Mover el mouse o tocar el teclado las corta y todo vuelve a su lugar.
+- **Pelota**: el teclado se corre hacia la derecha y el mouse hacia la izquierda, llega rodando una pelota roja y el gato la golpea con una patita, después con la otra, de un lado a otro (6 golpes). Después la pelota se va rodando.
+- **Caja**: el teclado y el mouse se corren, la caja de cartón (con un corazoncito) sube con un saltito y el gato se hunde adentro: solo se le ve la cabecita, curiosea de un lado a otro y de vez en cuando se esconde y vuelve a asomarse. Al terminar la caja baja y desaparece.
+- **Vuelta**: cuando la pelota o la caja se van, el teclado y el mouse vuelven saltando desde abajo (con el mismo saltito que la caja).
+- **En vez de dormir**: cuando nadie usa la PC (1 minuto), el gato ya no siempre se duerme: a veces se mete en la caja (hasta 2 minutos y medio, repitiendo asomarse y esconderse) o juega con la pelota (hasta 1 minuto). Si siguen sin usar la PC, después se duerme. Cualquier movimiento del mouse o tecla lo corta.
+- Los tiempos y posiciones se ajustan en `gato.js`: `PEL` (pelota), `CAJA` (caja), `LARGA` (cuánto duran en reposo) y `TRAV` (duración y frecuencia). La probabilidad de elegir caja, pelota o dormir está en el `if (r < 0.34)` de la parte de inactividad.

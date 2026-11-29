@@ -211,8 +211,9 @@ function revisarRecordatorios() {
 // ---------- bandeja del sistema ----------
 
 // ---------- actualizaciones desde GitHub (electron-updater) ----------
-// Solo funcionan en la versión instalada (npm run dist). Busca al abrir y cada 6 horas, baja la nueva versión en segundo plano
+// Solo funcionan en la versión instalada (npm run dist). Busca al abrir y cada 3 minutos, baja la nueva versión en segundo plano
 // y la instala sola al cerrar la app; también se puede instalar al momento desde la bandeja.
+const REVISAR_CADA_MS = 3 * 60 * 1000;   // cada cuánto busca versiones nuevas en GitHub (3 min)
 let autoUpdater = null;
 let versionNueva = null;      // versión ya descargada, lista para instalar
 let busquedaManual = false;
@@ -235,7 +236,7 @@ function iniciarActualizaciones() {
   });
   const buscar = () => autoUpdater.checkForUpdates().catch(() => {});
   setTimeout(buscar, 20000);
-  setInterval(buscar, 6 * 3600 * 1000);
+  setInterval(buscar, REVISAR_CADA_MS);
 }
 // cartelito al lado del gato: "Hay una nueva actualización" + botón Actualizar (d = { version, prueba? })
 function avisarActualizacion(d) { if (catWin && !catWin.isDestroyed()) catWin.webContents.send('update:estado', d); }
@@ -257,7 +258,8 @@ function actualizarTray() {
       label: '😸 Probar travesuras',
       submenu: [
         ['🥛 Tomar leche', 'leche'], ['🥱 Bostezar', 'bostezo'], ['🙆 Estirarse', 'estirar'],
-        ['🐾 Rascarse la oreja', 'rascar'], ['👅 Lamerse la patita', 'lamer'], ['🧼 Lavarse la carita', 'limpiar']
+        ['🐾 Rascarse la oreja', 'rascar'], ['👅 Lamerse la patita', 'lamer'], ['🧼 Lavarse la carita', 'limpiar'],
+        ['🔴 Jugar con la pelota', 'pelota'], ['📦 Esconderse en la caja', 'caja']
       ].map(([label, id]) => ({ label, click: () => { if (catWin && !catWin.isDestroyed()) catWin.webContents.send(id === 'leche' ? 'leche' : 'trav', id); } }))
     },
     { label: sinLeer ? `Ver notas (${sinLeer} sin leer)` : 'Ver notas', click: () => abrirPanel(false) },
@@ -319,7 +321,6 @@ function actualizarTray() {
     versionNueva
       ? { label: `⬆ Reiniciar para actualizar (v${versionNueva})`, click: () => autoUpdater.quitAndInstall(false, true) }
       : { label: 'Buscar actualizaciones', click: () => buscarActualizacion() },
-    { label: '🔔 Probar el aviso de actualización', click: () => avisarActualizacion({ version: '9.9.9 (prueba)', prueba: true }) },
     { label: `Versión ${app.getVersion()}`, enabled: false },
     { type: 'separator' },
     { label: 'Salir', click: () => app.quit() }
