@@ -28,9 +28,9 @@ function Ejecutar($c) {
   }
 }
 
-$ultimo = ''
+$script:ultimo = ''; $script:ultPos = 0; $script:ultT = [DateTime]::UtcNow
 function Estado() {
-  $estado = 'none'; $titulo = ''; $artista = ''; $app = ''
+  $estado = 'none'; $titulo = ''; $artista = ''; $app = ''; $pos = 0; $dur = 0
   try {
     $elegida = $null
     foreach ($x in $mgr.GetSessions()) { if ($x.GetPlaybackInfo().PlaybackStatus.ToString() -eq 'Playing') { $elegida = $x; break } }
@@ -40,10 +40,22 @@ function Estado() {
       $estado = $elegida.GetPlaybackInfo().PlaybackStatus.ToString()
       $p = Esperar ($elegida.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
       $titulo = [string]$p.Title; $artista = [string]$p.Artist; $app = [string]$elegida.SourceAppUserModelId
+      try {   # progreso de la canción (no todas las apps lo informan; si falla queda en 0 y la barra se oculta)
+        $tl = $elegida.GetTimelineProperties()
+        $dur = [math]::Round(($tl.EndTime - $tl.StartTime).TotalSeconds)
+        $pos = [math]::Round(($tl.Position - $tl.StartTime).TotalSeconds)
+      } catch { $pos = 0; $dur = 0 }
     }
   } catch { }
-  $json = @{ estado = $estado; titulo = $titulo; artista = $artista; app = $app } | ConvertTo-Json -Compress
-  if ($json -ne $script:ultimo) { $script:ultimo = $json; [Console]::Out.WriteLine($json); [Console]::Out.Flush() }
+  $clave = "$estado|$titulo|$artista|$app|$dur"
+  $esperada = $script:ultPos
+  if ($estado -eq 'Playing') { $esperada += ([DateTime]::UtcNow - $script:ultT).TotalSeconds }
+  # solo avisa si cambió algo o si el tiempo saltó (adelantaron/atrasaron la canción); la barra de progreso avanza sola en el gato
+  if ($clave -ne $script:ultimo -or [math]::Abs($pos - $esperada) -gt 2.5) {
+    $json = @{ estado = $estado; titulo = $titulo; artista = $artista; app = $app; pos = $pos; dur = $dur } | ConvertTo-Json -Compress
+    $script:ultimo = $clave; $script:ultPos = $pos; $script:ultT = [DateTime]::UtcNow
+    [Console]::Out.WriteLine($json); [Console]::Out.Flush()
+  }
 }
 
 $lector = New-Object System.IO.StreamReader([Console]::OpenStandardInput())

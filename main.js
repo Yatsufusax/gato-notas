@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, globalShortcut, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, globalShortcut, dialog, shell, net, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -8,7 +8,7 @@ const { spawn } = require('child_process');
 const CAT_W = 340;
 const CAT_H = Math.round((CAT_W * 1260) / 1140);
 const WIN_W = 360;
-const MEDIA_H = 16; // espacio abajo para los controles de música (debajo del teclado)
+const MEDIA_H = 44; // espacio abajo para el mini reproductor (debajo del teclado)
 const WIN_H = CAT_H + 170 + MEDIA_H; // + espacio arriba para el globito
 
 if (!app.requestSingleInstanceLock()) {
@@ -385,11 +385,15 @@ function ponerTema(id) {
 // y manda play / siguiente / anterior / volumen. Solo se usa el título para mostrarlo en el gato; no sale de la PC.
 let media = null;
 let mediaEstado = { estado: 'none' };
+let mediaEstadoWin = { estado: 'none' };   // lo que informa Windows (media.ps1)
 let mediaReintentos = 0;
-function enviarMedia(est) {
+// Al gato le llega el estado del reproductor propio (ver más abajo) si está sonando o en pausa; si no, lo que informa Windows.
+function emitirMedia() {
+  const est = musicaEstado && musicaEstado.estado !== 'none' ? musicaEstado : mediaEstadoWin;
   mediaEstado = est;
   if (catWin && !catWin.isDestroyed()) catWin.webContents.send('media:estado', est);
 }
+function enviarMedia(est) { mediaEstadoWin = est; emitirMedia(); }
 function iniciarMedia() {
   if (process.platform !== 'win32' || media) return;
   try {
@@ -428,12 +432,232 @@ function ponerMedia(v) {
   if (v) { mediaReintentos = 0; iniciarMedia(); } else detenerMedia();
   actualizarTray();
 }
-const COMANDOS_MEDIA = ['playpause', 'next', 'prev', 'volup', 'voldown', 'mute'];
+const COMANDOS_MEDIA = ['playpause', 'next', 'prev'];
 ipcMain.handle('tema:get', () => config.tema || 'verde');
 ipcMain.on('tema:set', (_e, id) => ponerTema(id));
 ipcMain.handle('media:get', () => mediaEstado);
 ipcMain.on('media:cmd', (_e, c) => {
-  if (COMANDOS_MEDIA.includes(c) && media && media.stdin.writable) media.stdin.write(c + '\n');
+  if (!COMANDOS_MEDIA.includes(c)) return;
+  if (musicaActiva()) { comandoMusica(c); return; }   // suena el reproductor del gato
+  if (media && media.stdin.writable) media.stdin.write(c + '\n');
+});
+// ---------- reproductor propio (buscador + reproducción dentro del gato) ----------
+// La búsqueda le pregunta a YouTube Music (la misma web que usa music.youtube.com) y la canción elegida suena en una ventana
+// oculta de Chromium; los botones del gato la controlan. No es una API oficial: si YouTube cambia algo puede dejar de buscar
+// (en ese caso el gato ofrece abrir la búsqueda en el navegador). Sin cuenta, YouTube puede poner anuncios.
+let musicWin = null;
+let musicaEstado = null;
+let musicaPoll = null;
+let musicaUlt = { clave: '', pos: 0, t: 0 };
+let musicaPausaDesde = 0;
+const UA_WEB = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+const hostMusicaOk = (u) => { try { const h = new URL(u).hostname; return h === 'music.youtube.com' || h.endsWith('.youtube.com') || h === 'youtube.com' || h.endsWith('.google.com') || h.endsWith('.gstatic.com'); } catch { return false; } };
+
+// ---- anuncios, registro y reanudación del reproductor propio ----
+// Registro de diagnóstico: %APPDATA%\Gato Notas\musica.log (se vacía solo al pasar de ~300 KB)
+const archivoLogMusica = () => path.join(app.getPath('userData'), 'musica.log');
+function logMusica(txt) {
+  try {
+    const f = archivoLogMusica();
+    try { if (fs.statSync(f).size > 300 * 1024) fs.unlinkSync(f); } catch {}
+    fs.appendFile(f, new Date().toISOString() + ' ' + String(txt).slice(0, 300) + '\n', () => {});
+  } catch {}
+}
+// Bloqueo básico de anuncios: corta las peticiones a servidores de publicidad y, dentro de la página, salta/silencia lo que igual aparezca.
+// No es infalible: YouTube cambia seguido y algún anuncio puede colarse (y esto va contra sus términos de uso).
+let sesionMusicaLista = false;
+function prepararSesionMusica() {
+  if (sesionMusicaLista) return;
+  sesionMusicaLista = true;
+  try {
+    session.fromPartition('persist:musica').webRequest.onBeforeRequest({ urls: [
+      'https://*.doubleclick.net/*', 'https://*.googlesyndication.com/*', 'https://*.googleadservices.com/*',
+      'https://*.youtube.com/pagead/*', 'https://*.youtube.com/api/stats/ads*', 'https://*.youtube.com/get_midroll_info*'
+    ] }, (_d, cb) => cb({ cancel: true }));
+  } catch (e) { logMusica('main: no pude armar el filtro de anuncios ' + e.message); }
+}
+const SCRIPT_MUSICA = `(() => {
+  if (window.__gatoInit) return; window.__gatoInit = true;
+  const log = (t) => { try { console.log('[GATO] ' + t); } catch (e) {} };
+  try {   // la ventana es invisible: que la página crea que se ve (si no, puede pausar)
+    Object.defineProperty(document, 'hidden', { get: () => false, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true });
+    document.addEventListener('visibilitychange', (e) => e.stopImmediatePropagation(), true);
+  } catch (e) {}
+  window.__gatoQuierePlay = true; window.__gatoPausaUsuario = 0;
+  let enAdAntes = false, reanud = 0;
+  setInterval(() => { reanud = 0; }, 60000);
+  setInterval(() => {
+    const v = document.querySelector('video');
+    const mp = document.getElementById('movie_player');
+    const enAd = !!(mp && (mp.classList.contains('ad-showing') || mp.classList.contains('ad-interrupting')));
+    if (enAd) {   // anuncio: silenciar, adelantarlo y apretar "Omitir" si existe
+      if (v) { v.muted = true; v.playbackRate = 16; if (isFinite(v.duration) && v.duration > 0) { try { v.currentTime = v.duration; } catch (e) {} } }
+      const skip = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button');
+      if (skip) skip.click();
+      if (!enAdAntes) log('anuncio detectado');
+    } else if (enAdAntes) { if (v) { v.muted = false; v.playbackRate = 1; } log('anuncio terminado'); }
+    enAdAntes = enAd;
+    const ty = document.querySelector('ytmusic-you-there-renderer');   // "¿Sigues ahí?"
+    if (ty) { const b = ty.querySelector('button'); if (b) { b.click(); log('apreté el aviso de sigues ahí'); } }
+    if (v && !enAd && v.paused && !v.ended && window.__gatoQuierePlay && Date.now() - window.__gatoPausaUsuario > 4000 && reanud < 6) {
+      reanud++; v.play().catch(() => {}); log('se había pausado solo: reanudo (t=' + Math.round(v.currentTime) + ')');
+    }
+  }, 700);
+  const v2 = (e) => e.target && e.target.tagName === 'VIDEO';
+  document.addEventListener('pause', (e) => { if (v2(e)) log('pause t=' + Math.round(e.target.currentTime) + ' ended=' + e.target.ended + ' ready=' + e.target.readyState); }, true);
+  document.addEventListener('ended', (e) => { if (v2(e)) log('ended'); }, true);
+  document.addEventListener('error', (e) => { if (v2(e)) log('error de video code=' + (e.target.error && e.target.error.code) + ' ' + (e.target.error && e.target.error.message)); }, true);
+  document.addEventListener('stalled', (e) => { if (v2(e)) log('stalled t=' + Math.round(e.target.currentTime)); }, true);
+  const dlg = () => { const d = document.querySelector('tp-yt-paper-dialog[aria-hidden="false"], ytmusic-popup-container tp-yt-paper-dialog'); return d && d.innerText ? d.innerText.replace(/\\s+/g, ' ').slice(0, 160) : ''; };
+  let ultDlg = '';
+  setInterval(() => { const t = dlg(); if (t && t !== ultDlg) log('aviso en pantalla: ' + t); ultDlg = t; }, 2000);
+  log('script listo ' + location.pathname + location.search.slice(0, 30));
+})()`;
+
+function musicaActiva() { return !!(musicWin && !musicWin.isDestroyed()); }
+
+function crearMusicWin() {
+  if (musicaActiva()) return musicWin;
+  prepararSesionMusica();
+  // Ventana invisible (opacidad 0, sin marco, sin foco, sin clics, fuera de pantalla): si estuviera "oculta" del todo, YouTube puede pausar la música a los pocos segundos
+  musicWin = new BrowserWindow({
+    x: -2000, y: -2000, width: 480, height: 320, show: false, frame: false, skipTaskbar: true, focusable: false, type: 'toolbar', hasShadow: false,
+    webPreferences: { partition: 'persist:musica', contextIsolation: true, nodeIntegration: false, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false }
+  });
+  musicWin.setOpacity(0); musicWin.setIgnoreMouseEvents(true);
+  musicWin.once('ready-to-show', () => { try { if (musicaActiva()) musicWin.showInactive(); } catch {} });
+  const wc = musicWin.webContents;
+  wc.setAudioMuted(false);
+  wc.on('dom-ready', () => { wc.executeJavaScript(SCRIPT_MUSICA).catch(() => {}); });
+  wc.on('console-message', (...a) => { const msg = a[0] && typeof a[0].message === 'string' ? a[0].message : a[2]; if (typeof msg === 'string' && msg.startsWith('[GATO]')) logMusica(msg.slice(7)); });
+  wc.on('media-started-playing', () => logMusica('main: empezó a sonar'));
+  wc.on('media-paused', () => logMusica('main: pausado'));
+  wc.on('did-fail-load', (_e, code, desc, url) => logMusica('main: falló la carga ' + code + ' ' + desc + ' ' + String(url).slice(0, 80)));
+  wc.on('render-process-gone', (_e, d) => logMusica('main: se cayó el proceso: ' + (d && d.reason)));
+  wc.setUserAgent(UA_WEB);
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (ev, url) => { if (!hostMusicaOk(url)) ev.preventDefault(); });
+  wc.on('did-finish-load', () => { setTimeout(() => { if (musicaActiva()) wc.executeJavaScript("(()=>{const v=document.querySelector('video');if(v&&v.paused)v.play().catch(()=>{});})()").catch(() => {}); }, 1800); });
+  musicWin.on('closed', () => { musicWin = null; detenerPollMusica(); });
+  iniciarPollMusica();
+  return musicWin;
+}
+
+function detenerPollMusica() {
+  clearInterval(musicaPoll); musicaPoll = null;
+  musicaEstado = null; musicaUlt = { clave: '', pos: 0, t: 0 };
+  emitirMedia();
+}
+
+function iniciarPollMusica() {
+  if (musicaPoll) return;
+  musicaPoll = setInterval(async () => {
+    if (!musicaActiva()) { detenerPollMusica(); return; }
+    let r = null;
+    try {
+      r = await musicWin.webContents.executeJavaScript(`(() => {
+        const v = document.querySelector('video'); if (!v) return null;
+        const md = navigator.mediaSession && navigator.mediaSession.metadata;
+        return { paused: v.paused, pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, titulo: md ? md.title : '', artista: md ? md.artist : '' };
+      })()`);
+    } catch { return; }
+    if (!r || !r.titulo) return;   // todavía cargando
+    const estado = r.paused ? 'Paused' : 'Playing';
+    const pos = Math.round(r.pos), dur = Math.round(r.dur);
+    const clave = [estado, r.titulo, r.artista, dur].join('|');
+    const ahora = Date.now();
+    const esperada = musicaUlt.pos + (estado === 'Playing' ? (ahora - musicaUlt.t) / 1000 : 0);
+    if (clave !== musicaUlt.clave || Math.abs(pos - esperada) > 2.5) {
+      musicaUlt = { clave, pos, t: ahora };
+      musicaEstado = { estado, titulo: String(r.titulo).slice(0, 200), artista: String(r.artista || '').slice(0, 200), app: 'gato', pos, dur };
+      emitirMedia();
+    }
+    // en pausa más de 5 minutos: cierra la ventana oculta para no gastar memoria
+    if (estado === 'Paused') { if (!musicaPausaDesde) musicaPausaDesde = ahora; else if (ahora - musicaPausaDesde > 5 * 60 * 1000) { try { musicWin.destroy(); } catch {} musicaPausaDesde = 0; } }
+    else musicaPausaDesde = 0;
+  }, 1000);
+}
+
+function comandoMusica(c) {
+  if (!musicaActiva()) return;
+  const js = {
+    playpause: "(()=>{const v=document.querySelector('video');if(!v)return;if(v.paused){window.__gatoQuierePlay=true;v.play();}else{window.__gatoQuierePlay=false;window.__gatoPausaUsuario=Date.now();v.pause();}})()",
+    next: "(()=>{window.__gatoQuierePlay=true;const b=document.querySelector('ytmusic-player-bar .next-button');if(b)b.click();})()",
+    prev: "(()=>{window.__gatoQuierePlay=true;const b=document.querySelector('ytmusic-player-bar .previous-button');if(b)b.click();})()"
+  }[c];
+  if (js) musicWin.webContents.executeJavaScript(js).catch(() => {});
+}
+
+function parsearBusqueda(j) {
+  const out = [];
+  const secs = j && j.contents && j.contents.tabbedSearchResultsRenderer && j.contents.tabbedSearchResultsRenderer.tabs
+    && j.contents.tabbedSearchResultsRenderer.tabs[0] && j.contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer
+    && j.contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content
+    && j.contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer
+    ? (j.contents.tabbedSearchResultsRenderer.tabs[0].tabRenderer.content.sectionListRenderer.contents || []) : [];
+  for (const sec of secs) {
+    const items = (sec.musicShelfRenderer && sec.musicShelfRenderer.contents) || [];
+    for (const it of items) {
+      const r = it.musicResponsiveListItemRenderer; if (!r) continue;
+      let id = r.playlistItemData && r.playlistItemData.videoId;
+      if (!id) {
+        try { id = r.overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.videoId; } catch {}
+      }
+      if (!id || !/^[\w-]{11}$/.test(id)) continue;
+      const cols = r.flexColumns || [];
+      const runsDe = (i) => { try { return cols[i].musicResponsiveListItemFlexColumnRenderer.text.runs || []; } catch { return []; } };
+      const titulo = (runsDe(0)[0] || {}).text;
+      if (!titulo) continue;
+      const partes = runsDe(1).map((x) => String(x.text || '').trim()).filter((t) => t && t !== '•');
+      if (partes.length > 1 && /^(canción|song|video|cancion)$/i.test(partes[0])) partes.shift();
+      const artista = partes[0] || '';
+      const dur = partes.slice().reverse().find((t) => /^\d+:\d{2}(:\d{2})?$/.test(t)) || '';
+      out.push({ id, titulo: String(titulo).slice(0, 120), artista: String(artista).slice(0, 80), dur });
+      if (out.length >= 6) return out;
+    }
+  }
+  return out;
+}
+
+async function buscarMusica(q) {
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const res = await net.fetch('https://music.youtube.com/youtubei/v1/search?prettyPrint=false', {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'Origin': 'https://music.youtube.com', 'User-Agent': UA_WEB, 'Accept-Language': 'es-419,es;q=0.9' },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20250101.01.00', hl: 'es', gl: 'AR' } },
+        query: q,
+        params: 'EgWKAQIIAWoKEAkQBRAKEAMQBA=='   // filtro: solo canciones
+      })
+    });
+    if (!res.ok) return { ok: false };
+    const items = parsearBusqueda(await res.json());
+    return items.length ? { ok: true, items } : { ok: true, items: [] };
+  } catch { return { ok: false }; }
+  finally { clearTimeout(to); }
+}
+
+ipcMain.handle('musica:buscar', async (_e, q) => {
+  if (typeof q !== 'string') return { ok: false };
+  q = q.replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!q) return { ok: true, items: [] };
+  return buscarMusica(q);
+});
+ipcMain.on('musica:play', (_e, id) => {
+  if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id)) return;
+  const w = crearMusicWin();
+  musicaPausaDesde = 0;
+  w.loadURL('https://music.youtube.com/watch?v=' + id, { userAgent: UA_WEB }).catch(() => {});
+});
+
+// Plan B del buscador: abre la búsqueda en YouTube Music en el navegador (el reproductor de ahí lo controlan los botones del gato)
+ipcMain.on('media:buscar', (_e, q) => {
+  if (typeof q !== 'string') return;
+  q = q.replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (q) shell.openExternal('https://music.youtube.com/search?q=' + encodeURIComponent(q));
 });
 
 function iniciarHooks() {
@@ -627,6 +851,7 @@ app.whenReady().then(() => {
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   try { media && media.kill(); } catch {}
+  try { musicWin && !musicWin.isDestroyed() && musicWin.destroy(); } catch {}
   clearInterval(cursorTimer);
   try { hook && hook.stop(); } catch {}
 });

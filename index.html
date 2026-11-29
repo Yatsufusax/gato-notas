@@ -7,7 +7,7 @@
 <style>
   :root { --acento: #cdfb5a; --acento-texto: #111; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font-family: "Segoe UI", system-ui, sans-serif; }
-  #wrap { position: relative; height: 100%; box-sizing: border-box; padding-bottom: 16px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  #wrap { position: relative; height: 100%; box-sizing: border-box; padding-bottom: 44px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
   #gato { width: 340px; height: 376px; display: block; cursor: grab; }
   #gato.arrastrando { cursor: grabbing; }
   #bubble {
@@ -20,7 +20,7 @@
   #bTexto { font-size: 14px; font-weight: 600; line-height: 1.3; }
   /* globito con el número de notas (tipo WhatsApp). Para moverlo: cambiá margin-left / bottom (van pegados al gato, no al borde de la ventana) */
   #badge {
-    display: none; position: absolute; left: 50%; margin-left: 56px; bottom: 317px; z-index: 5;
+    display: none; position: absolute; left: 50%; margin-left: 56px; bottom: 345px; z-index: 5;
     min-width: 30px; height: 30px; padding: 0 8px; border-radius: 15px; border: 3px solid #fff;
     background: #25d366; color: #fff; font-size: 14px; font-weight: 700; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,.5);
   }
@@ -44,16 +44,51 @@
   #priv { position: absolute; right: 8px; top: 8px; font-size: 11px; background: #111; color: var(--acento); border-radius: 10px; padding: 3px 8px; display: none; }
   #priv.on { display: block; }
   /* botones ＋ Nota / Notas / Skin: aparecen al pasar el cursor por el gato y se esconden solos (ver TOOLS_MS en gato.js) */
-  #tools { position: absolute; left: 50%; margin-left: -172px; bottom: 126px; display: flex; flex-direction: column; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #tools { position: absolute; left: 50%; margin-left: -172px; bottom: 154px; display: flex; flex-direction: column; gap: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
   #tools.on { opacity: 1; pointer-events: auto; }
-  /* controles de música: aparecen debajo del teclado solo si hay algo reproduciéndose (Windows lo informa; ver media.ps1) */
-  #media { display: none; position: absolute; left: 213px; transform: translateX(-50%); bottom: 0; z-index: 4; gap: 4px; align-items: center; padding: 2px 5px; background: rgba(20,20,26,.9); border: 1px solid #111; border-radius: 13px; }
-  #media.on { display: flex; }
-  #media button { width: 24px; height: 18px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; background: var(--acento); color: var(--acento-texto); }
-  #media svg { width: 11px; height: 11px; fill: currentColor; }
-  #media .sep { width: 1px; height: 12px; background: #666; margin: 0 2px; }
+  /* mini reproductor: aparece debajo del teclado si hay algo reproduciéndose (Windows lo informa; ver media.ps1) o al tocar 🎵 Música */
+  /* ancho = lo que mide entre el borde izquierdo del mouse y el borde derecho del teclado (medido sobre una captura real): left 57px, width 262px. Para moverla o cambiar el largo tocá esos dos valores (también en #resultados). */
+  #media { display: none; position: absolute; left: 57px; width: 262px; bottom: 4px; z-index: 4; box-sizing: border-box; padding: 4px 6px 5px; background: rgba(20,20,26,.92); border: 1px solid #111; border-radius: 14px; color: #fff; }
+  #media.on { display: block; }
+  #media .fila-m, #media .fila-b { display: flex; align-items: center; gap: 5px; height: 26px; }
+  #media .fila-b { display: none; }
+  #media.buscando .fila-m { display: none; }
+  #media.buscando .fila-b { display: flex; }
+  #media .info { flex: 1; min-width: 0; line-height: 1.15; }
+  #media .tit { font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  #media .art { font-size: 10px; color: #aaa; white-space: nowrap; overflow: hidden; }
+  #media .tit span, #media .art span { display: inline-block; }
+  /* si el título no entra en el espacio angosto, se desliza de un lado a otro */
+  #media .marq span { animation: marq var(--t, 6s) ease-in-out infinite alternate; }
+  @keyframes marq { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(calc(-1 * var(--d, 0px))); } }
+  #media button { flex: none; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; background: transparent; color: #fff; }
+  #media button:hover { background: rgba(255,255,255,.14); filter: none; }
+  #media button.pp { width: 28px; height: 22px; background: var(--acento); color: var(--acento-texto); }
+  #media button.pp:hover { background: var(--acento); filter: brightness(.92); }
+  #media svg { width: 12px; height: 12px; fill: currentColor; }
+  #media .prog { display: none; height: 3px; margin-top: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+  #media.con-prog:not(.buscando) .prog { display: block; }
+  #media .prog i { display: block; height: 100%; width: 0; background: var(--acento); }
+  #media input { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; border: 1px solid #555; border-radius: 9px; background: #111; color: #fff; font: inherit; font-size: 12px; padding: 0 8px; outline: none; user-select: text; }
+  #media input:focus { border-color: var(--acento); }
+  #media input.err { border-color: #ee3b3b; }
+  #media button.ir { width: auto; padding: 0 9px; font-size: 11px; font-weight: 700; background: var(--acento); color: var(--acento-texto); }
+  /* resultados del buscador: salen justo arriba del reproductor */
+  #resultados { display: none; position: absolute; left: 57px; width: 262px; bottom: 50px; z-index: 5; box-sizing: border-box; padding: 4px; background: rgba(20,20,26,.96); border: 1px solid #111; border-radius: 14px; color: #fff; }
+  #resultados.on { display: block; }
+  #resultados .res { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; padding: 5px 8px; border: 0; border-radius: 10px; background: transparent; color: #fff; text-align: left; cursor: pointer; }
+  #resultados .res:hover { background: rgba(255,255,255,.12); filter: none; }
+  #resultados .res .pl { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--acento); color: var(--acento-texto); display: grid; place-items: center; }
+  #resultados .res .pl svg { width: 9px; height: 9px; fill: currentColor; }
+  #resultados .res .tx { flex: 1; min-width: 0; line-height: 1.15; }
+  #resultados .res .t { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #resultados .res .a { font-size: 10.5px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #resultados .res .d { flex: none; font-size: 10.5px; color: #aaa; }
+  #resultados .msg { padding: 8px 10px; font-size: 12px; color: #ddd; }
+  #resultados .msg button { margin-top: 6px; display: block; background: var(--acento); color: var(--acento-texto); border: 0; border-radius: 9px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  #media button.ir:hover { background: var(--acento); filter: brightness(.92); }
   /* botón ＋ junto al teclado (a la derecha): abre el menú para probar todas las animaciones */
-  #mas { position: absolute; right: 2px; bottom: 100px; z-index: 6; width: 24px; height: 24px; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1; opacity: .55; transition: opacity .15s; }
+  #mas { position: absolute; right: 2px; bottom: 128px; z-index: 6; width: 24px; height: 24px; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1; opacity: .55; transition: opacity .15s; }
   #mas:hover, #mas.abierto { opacity: 1; }
   #menuAnim { display: none; position: absolute; top: 4px; left: 8px; right: 8px; z-index: 7; box-sizing: border-box;
     background: rgba(255,253,243,.97); border: 3px solid #111; border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
@@ -79,13 +114,21 @@
     <div class="fila"><button id="uOk">Actualizar</button><button id="uNo" class="sec">Luego</button></div>
   </div>
   <button id="badge" title="Abrir notas">0</button>
+  <div id="resultados"></div>
   <div id="media">
-    <button id="mPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-    <button id="mPlay" title="Pausa / reproducir"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
-    <button id="mNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-    <span class="sep"></span>
-    <button id="mVolDown" title="Bajar volumen"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 9.5a4 4 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-    <button id="mVolUp" title="Subir volumen"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <div class="fila-m">
+      <div class="info"><div class="tit" id="mTit"><span></span></div><div class="art" id="mArt"><span></span></div></div>
+      <button id="mPrev" title="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+      <button id="mPlay" class="pp" title="Pausa / reproducir"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg></button>
+      <button id="mNext" title="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+      <button id="mBuscar" title="Buscar música"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 15l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="fila-b">
+      <input id="mInput" type="text" maxlength="200" placeholder="Buscar canción o artista" autocomplete="off" spellcheck="false">
+      <button id="mIr" class="ir" title="Buscar canciones">Buscar</button>
+      <button id="mCerrar" title="Cerrar buscador"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="prog"><i id="mProg"></i></div>
   </div>
   <button id="mas" title="Probar animaciones">＋</button>
   <div id="menuAnim"></div>
@@ -95,6 +138,7 @@
     <button id="btnNueva">＋ Nota</button>
     <button id="btnVer" class="sec">Notas</button>
     <button id="btnSkin" class="sec">🎨 Skin</button>
+    <button id="btnMus" class="sec">🎵 Música</button>
   </div>
 </div>
 <script src="tema.js"></script>

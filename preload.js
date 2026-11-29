@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('api', {
   ponerTema: (id) => ipcRenderer.send('tema:set', id),
   media: () => ipcRenderer.invoke('media:get'),
   mediaCmd: (c) => ipcRenderer.send('media:cmd', c),
+  buscarMusica: (q) => ipcRenderer.invoke('musica:buscar', q),        // → { ok, items: [{ id, titulo, artista, dur }] }
+  reproducirMusica: (id) => ipcRenderer.send('musica:play', id),
+  buscarNavegador: (q) => ipcRenderer.send('media:buscar', q),         // plan B: abre YouTube Music en el navegador
   abrirPanel: (nueva) => ipcRenderer.send('panel:open', !!nueva),
   interactivo: (v) => ipcRenderer.send('cat:interactive', !!v),
   enfocar: (v) => ipcRenderer.send('cat:focus', !!v),   // true: la ventana del gato toma el foco del teclado (campo de tareas) · false: lo suelta

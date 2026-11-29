@@ -1609,30 +1609,116 @@
   document.addEventListener('click', (ev) => { if (!ev.target.closest('#menuAnim, #mas')) cerrarMenu(); });
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarMenu(); });
 
-  // ---------- controles de música ----------
-  // main.js (media.ps1) avisa qué se está reproduciendo. Playing → barra visible; Paused → visible 60 s más (por si volvés a darle play); si no hay nada → oculta.
+  // ---------- mini reproductor ----------
+  // main.js (media.ps1) avisa qué se está reproduciendo. Playing → visible; Paused → visible 60 s más (por si volvés a darle play); si no hay nada → oculto
+  // (salvo que se abra el buscador con 🎵 Música). Buscar muestra resultados acá mismo y la canción elegida suena dentro del gato (ventana oculta, ver main.js).
   const mediaBar = document.getElementById('media');
-  const mPlay = document.getElementById('mPlay');
+  const mPlay = document.getElementById('mPlay'), mTit = document.getElementById('mTit'), mArt = document.getElementById('mArt'), mProg = document.getElementById('mProg');
+  const mInput = document.getElementById('mInput');
+  const resBox = document.getElementById('resultados');
   const ICO_PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>';
   const ICO_PAUSA = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
-  let mediaOcultar = null;
+  let mediaOcultar = null, hayMedia = false, buscando = false, mediaAct = null, busqSeq = 0;
   let realMus = { m: false, s: false }, demoMus = false;   // música de verdad / walkman de prueba (menú ＋)
   const aplicarMus = () => { e.musica = realMus.m || demoMus; e.sonando = realMus.s || demoMus; };
+  function refrescarBarra() {
+    mediaBar.classList.toggle('on', hayMedia || buscando);
+    mediaBar.classList.toggle('buscando', buscando);
+    mediaBar.classList.toggle('con-prog', hayMedia && !!mediaAct && mediaAct.dur > 0);
+  }
+  // título y artista en una línea angosta: si no entran, se deslizan (ver .marq en index.html)
+  function ponerTxt(el, txt) {
+    const sp = el.firstElementChild;
+    if (sp.textContent === txt) return;
+    sp.textContent = txt; el.classList.remove('marq');
+    requestAnimationFrame(() => {
+      const d = sp.offsetWidth - el.clientWidth;
+      if (d > 2) { el.style.setProperty('--d', d + 'px'); el.style.setProperty('--t', Math.round(d / 22 + 3) + 's'); el.classList.add('marq'); }
+    });
+  }
+  function pintarProg() {
+    if (!hayMedia || !mediaAct || !(mediaAct.dur > 0)) return;
+    let p = mediaAct.pos + (mediaAct.estado === 'Playing' ? (Date.now() - mediaAct.t0) / 1000 : 0);
+    p = Math.max(0, Math.min(mediaAct.dur, p));
+    mProg.style.width = Math.round((p / mediaAct.dur) * 1000) / 10 + '%';
+  }
+  setInterval(pintarProg, 500);
   function pintarMedia(m) {
     clearTimeout(mediaOcultar);
     const suena = m && m.estado === 'Playing', pausa = m && m.estado === 'Paused';
-    realMus = { m: !!(suena || pausa), s: !!suena }; aplicarMus();   // el gatito se pone el walkman mientras la barra está visible
-    if (!suena && !pausa) { mediaBar.classList.remove('on'); return; }
-    mediaBar.classList.add('on');
+    realMus = { m: !!(suena || pausa), s: !!suena }; aplicarMus();   // el gatito se pone el walkman mientras haya música
+    hayMedia = !!(suena || pausa);
+    if (!hayMedia) { mediaAct = null; refrescarBarra(); return; }
+    mediaAct = { estado: m.estado, pos: Number(m.pos) || 0, dur: Number(m.dur) || 0, t0: Date.now() };
     mPlay.innerHTML = suena ? ICO_PAUSA : ICO_PLAY;
+    ponerTxt(mTit, m.titulo || 'Reproduciendo');
+    ponerTxt(mArt, m.artista || '');
     mediaBar.title = [m.titulo, m.artista].filter(Boolean).join(' — ');
-    if (pausa) mediaOcultar = setTimeout(() => { mediaBar.classList.remove('on'); realMus.m = false; aplicarMus(); }, 60000);
+    if (pausa) mediaOcultar = setTimeout(() => { hayMedia = false; mediaAct = null; realMus.m = false; aplicarMus(); refrescarBarra(); }, 60000);
+    refrescarBarra(); pintarProg();
   }
   api.on('media:estado', pintarMedia);
   api.media().then(pintarMedia);
-  for (const [id, cmd] of [['mPrev', 'prev'], ['mPlay', 'playpause'], ['mNext', 'next'], ['mVolDown', 'voldown'], ['mVolUp', 'volup']]) {
+  for (const [id, cmd] of [['mPrev', 'prev'], ['mPlay', 'playpause'], ['mNext', 'next']]) {
     document.getElementById(id).onclick = () => api.mediaCmd(cmd);
   }
+  // buscador: para escribir hay que darle el foco del teclado a la ventana del gato (se suelta al cerrar)
+  function abrirBusqueda() {
+    buscando = true; refrescarBarra();
+    if (api.enfocar) api.enfocar(true);
+    setTimeout(() => mInput.focus(), 60);
+  }
+  function ocultarResultados() { resBox.classList.remove('on'); resBox.textContent = ''; busqSeq++; }
+  function cerrarBusqueda() {
+    buscando = false; mInput.value = ''; mInput.classList.remove('err'); mInput.blur(); ocultarResultados();
+    if (api.enfocar) api.enfocar(false);
+    refrescarBarra();
+  }
+  const mensajeRes = (txt, q) => {
+    resBox.textContent = '';
+    const d = document.createElement('div'); d.className = 'msg'; d.textContent = txt;
+    if (q) {
+      const b = document.createElement('button'); b.textContent = 'Abrir en el navegador';
+      b.onclick = () => { api.buscarNavegador(q); cerrarBusqueda(); };
+      d.appendChild(b);
+    }
+    resBox.appendChild(d); resBox.classList.add('on');
+  };
+  async function buscarAhora() {
+    const q = mInput.value.trim();
+    if (!q) { mInput.classList.add('err'); mInput.focus(); return; }
+    const mi = ++busqSeq;
+    mensajeRes('Buscando…');
+    let r = null;
+    try { r = await api.buscarMusica(q); } catch { r = null; }
+    if (mi !== busqSeq || !buscando) return;   // cerraron o buscaron otra cosa mientras tanto
+    if (!r || !r.ok) { mensajeRes('No pude buscar ahora. Revisá tu conexión o probá en el navegador.', q); return; }
+    if (!r.items.length) { mensajeRes('No encontré canciones con eso. Probá con otras palabras.'); return; }
+    resBox.textContent = '';
+    for (const it of r.items) {
+      const b = document.createElement('button'); b.className = 'res'; b.title = [it.titulo, it.artista].filter(Boolean).join(' — ');
+      const pl = document.createElement('span'); pl.className = 'pl'; pl.innerHTML = ICO_PLAY;
+      const tx = document.createElement('span'); tx.className = 'tx';
+      const t = document.createElement('div'); t.className = 't'; t.textContent = it.titulo;
+      const a = document.createElement('div'); a.className = 'a'; a.textContent = it.artista;
+      tx.append(t, a);
+      b.append(pl, tx);
+      if (it.dur) { const d = document.createElement('span'); d.className = 'd'; d.textContent = it.dur; b.appendChild(d); }
+      b.onclick = () => { api.reproducirMusica(it.id); cerrarBusqueda(); };
+      resBox.appendChild(b);
+    }
+    resBox.classList.add('on');
+  }
+  document.getElementById('mBuscar').onclick = abrirBusqueda;
+  document.getElementById('btnMus').onclick = abrirBusqueda;
+  document.getElementById('mIr').onclick = buscarAhora;
+  document.getElementById('mCerrar').onclick = cerrarBusqueda;
+  mInput.addEventListener('input', () => mInput.classList.remove('err'));
+  mInput.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') buscarAhora();
+    else if (ev.key === 'Escape') cerrarBusqueda();
+  });
   notas = await api.notas();
   setTimeout(pintarGlobito, 1500);
 
@@ -1854,7 +1940,7 @@
   document.addEventListener('mousemove', (ev) => {
     if (arrastre) { api.mover(arrastre.wx + ev.screenX - arrastre.sx, arrastre.wy + ev.screenY - arrastre.sy); return; }
     if (e.caricia && !e.demoCar) return;
-    const sobre = ev.target.closest && ev.target.closest('#bubble, #upd, #tools, #badge, #media, #mas, #menuAnim, #tareas');
+    const sobre = ev.target.closest && ev.target.closest('#bubble, #upd, #tools, #badge, #media, #resultados, #mas, #menuAnim, #tareas');
     if (sobre && ev.target.closest('#tareas')) e.mouseT = -1e9;   // sobre la ventana de tareas la patita suelta el mouse
     let sobreGato = false;
     if (ev.target === cv) {
