@@ -99,6 +99,52 @@
   #resultados .msg { padding: 8px 10px; font-size: 12px; color: #ddd; }
   #resultados .msg button { margin-top: 6px; display: block; background: var(--acento); color: var(--acento-texto); border: 0; border-radius: 9px; padding: 4px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
   #media button.ir:hover { background: var(--acento); filter: brightness(.92); }
+  /* selector de collares: cuadrícula con una miniatura de cada diseño (abajo, para que el cuello del gato quede a la vista) */
+  #menuCollar { display: none; position: absolute; left: 8px; right: 8px; bottom: 92px; z-index: 7; box-sizing: border-box; background: rgba(255,253,243,.97); border: 3px solid #111; border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 16px rgba(0,0,0,.4); }
+  #menuCollar.on { display: block; }
+  #menuCollar .cab { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 4px; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #777; }
+  #menuCollar .cab button { padding: 0 7px; font-size: 12px; line-height: 16px; border-radius: 8px; }
+  #colGrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  #colGrid button.col { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 1px 2px; border: 2px solid transparent; border-radius: 10px; background: #fff; color: #111; }
+  #colGrid button.col:hover { background: #f1f1ea; filter: none; }
+  #colGrid button.col.sel { border-color: #111; background: var(--acento); color: var(--acento-texto); }
+  #colGrid button.col canvas { width: 56px; height: 36px; display: block; }
+  #colGrid button.col span { font-size: 9.5px; line-height: 1.1; white-space: nowrap; }
+  /* guía de novedades (se muestra una vez al actualizar, y desde la bandeja → Ver novedades) */
+  #guia { display: none; position: absolute; top: 4px; left: 8px; right: 8px; z-index: 9; box-sizing: border-box; background: #fffdf3; color: #222; border: 3px solid #111; border-radius: 16px; padding: 8px 12px 10px; box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+  #guia.on { display: block; animation: pop .35s ease-out; }
+  #guia .g-top { display: flex; align-items: center; justify-content: space-between; }
+  #guia .g-ins { font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; background: #111; color: var(--acento); border-radius: 9px; padding: 2px 8px; }
+  #guia .g-link { border: 0; background: transparent; color: #777; font-size: 11px; padding: 2px 4px; text-decoration: underline; }
+  #guia h3 { margin: 5px 0 2px; font-size: 15px; line-height: 1.2; }
+  #guia .g-txt { margin: 2px 0 0; font-size: 12px; line-height: 1.35; color: #333; }
+  #guia .g-demo { margin: 6px 0 0; }
+  #guia .g-demo:empty { display: none; }
+  #guia .g-pista { margin: 6px 0 0; padding: 4px 8px; border-radius: 9px; background: #eaf9c9; border: 1.5px solid #111; font-size: 11.5px; font-weight: 600; line-height: 1.3; }
+  #guia .g-pista:empty { display: none; }
+  #guia .g-firma { margin: 8px 0 0; padding-top: 6px; border-top: 2px dashed #d4d1c4; font-size: 12px; font-weight: 600; text-align: center; color: #555; }
+  #guia .g-firma:empty { display: none; }
+  #guia .g-pie { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  #guia .g-puntos { flex: 1; display: flex; gap: 4px; }
+  #guia .g-puntos i { width: 7px; height: 7px; border-radius: 50%; background: #d4d1c4; border: 1.5px solid #111; }
+  #guia .g-puntos i.on { background: var(--acento); }
+  #guia .g-pie button { font-weight: 700; }
+  #guia #gSig { background: #111; color: #fff; }
+  #guia #gSig:disabled { background: #ddd; color: #999; border-color: #aaa; cursor: default; }
+  #guia #gProbar { display: none; }
+  #guia #gProbar.on { display: block; }
+  .g-mini { display: flex; align-items: center; gap: 7px; background: #14141a; border: 2px solid #111; border-radius: 12px; padding: 5px 7px; }
+  .g-mini .cov { flex: none; width: 30px; height: 30px; border-radius: 6px; background: var(--acento); }
+  .g-mini .ls { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+  .g-mini .ls i { display: block; height: 5px; border-radius: 3px; background: #fff; width: 70%; }
+  .g-mini .ls i + i { background: #777; width: 45%; }
+  .g-mini .bt { display: flex; gap: 5px; align-items: center; }
+  .g-mini .bt b { width: 14px; height: 14px; border-radius: 50%; background: #3a3a44; }
+  .g-mini .bt b.p { width: 20px; height: 20px; background: var(--acento); }
+  .g-collares { display: flex; gap: 4px; justify-content: space-between; }
+  .g-collares canvas { width: 58px; height: 37px; background: #fff; border: 2px solid #111; border-radius: 10px; }
+  #tools button.pulso { animation: pulso 1s ease-in-out infinite; }
+  @keyframes pulso { 0%, 100% { box-shadow: 0 0 0 2px var(--acento); } 50% { box-shadow: 0 0 0 7px var(--acento); } }
   /* botón ＋ junto al teclado (a la derecha): abre el menú para probar todas las animaciones */
   #mas { position: absolute; right: 2px; bottom: 168px; z-index: 6; width: 24px; height: 24px; padding: 0; border-radius: 12px; font-size: 17px; font-weight: 700; line-height: 1; opacity: .55; transition: opacity .15s; }
   #mas:hover, #mas.abierto { opacity: 1; }
@@ -126,6 +172,19 @@
     <div class="fila"><button id="uOk">Actualizar</button><button id="uNo" class="sec">Luego</button></div>
   </div>
   <button id="badge" title="Abrir notas">0</button>
+  <div id="menuCollar">
+    <div class="cab"><span>Collares</span><button id="colX" class="sec" title="Cerrar">✕</button></div>
+    <div id="colGrid"></div>
+  </div>
+  <div id="guia">
+    <div class="g-top"><span class="g-ins">✨ Novedades · v<span id="gVer"></span></span><button id="gSaltar" class="g-link">Saltar guía</button></div>
+    <h3 id="gTit"></h3>
+    <p class="g-txt" id="gTxt"></p>
+    <div class="g-demo" id="gDemo"></div>
+    <p class="g-pista" id="gPista"></p>
+    <p class="g-firma" id="gFirma"></p>
+    <div class="g-pie"><div class="g-puntos" id="gPuntos"></div><button id="gProbar"></button><button id="gSig"></button></div>
+  </div>
   <div id="resultados"></div>
   <div id="media">
     <div class="cuerpo">
@@ -162,9 +221,11 @@
     <button id="btnVer" class="sec">Notas</button>
     <button id="btnSkin" class="sec">🎨 Skin</button>
     <button id="btnMus" class="sec">🎵 Música</button>
+    <button id="btnCollar" class="sec">🧣 Collar</button>
   </div>
 </div>
 <script src="tema.js"></script>
+<script src="collares.js"></script>
 <script src="gato.js"></script>
 </body>
 </html>

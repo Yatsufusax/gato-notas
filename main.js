@@ -263,6 +263,7 @@ function actualizarTray() {
       ].map(([label, id]) => ({ label, click: () => { if (catWin && !catWin.isDestroyed()) catWin.webContents.send(id === 'leche' ? 'leche' : 'trav', id); } }))
     },
     { label: sinLeer ? `Ver notas (${sinLeer} sin leer)` : 'Ver notas', click: () => abrirPanel(false) },
+    { label: '✨ Ver novedades de esta versión', click: () => mostrarGuia(true) },
     { type: 'separator' },
     {
       label: 'Iniciar con Windows', type: 'checkbox', checked: !!config.inicioAuto,
@@ -275,6 +276,10 @@ function actualizarTray() {
     {
       label: 'Skin del gato',
       submenu: SKINS.map(([id, nombre]) => ({ label: nombre, type: 'radio', checked: (config.skin || 'negro') === id, click: () => ponerSkin(id) }))
+    },
+    {
+      label: 'Collar del gato',
+      submenu: COLLARES.map(([id, nombre]) => ({ label: nombre, type: 'radio', checked: (config.collar || 'ninguno') === id, click: () => ponerAjuste('collar', id) }))
     },
     {
       label: 'Gorrito del gato',
@@ -360,9 +365,14 @@ function ponerSkin(id) {
 
 // ---------- ajustes del gato: gorrito, cumpleaños y sonido ----------
 const GORROS = [['auto', 'Automático (según la hora y la fecha)'], ['ninguno', 'Sin gorrito'], ['noche', '🌙 De dormir'], ['fiesta', '🎉 De fiesta'], ['navidad', '🎄 De Navidad']];
+const COLLARES = [['ninguno', 'Sin collar'], ['clasico', '🔔 Cascabel clásico'], ['turquesa', '🐾 Plaquita turquesa'], ['corazon', '💗 Corazón'], ['lazo', '🎀 Lazo'], ['panuelo', '🧣 Pañuelo'], ['perlas', '🤍 Perlas'], ['cadena', '⛓ Cadena dorada'], ['punk', '🖤 Punk']];   // los ids tienen que coincidir con los de collares.js
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const DIAS_MES = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const ajustesGato = () => ({ gorro: config.gorro || 'auto', cumple: config.cumple || '', sonido: config.sonido !== false, contorno: config.contorno !== false, sombras: config.sombras !== false });
+const ajustesGato = () => ({ collar: config.collar || 'ninguno', gorro: config.gorro || 'auto', cumple: config.cumple || '', sonido: config.sonido !== false, contorno: config.contorno !== false, sombras: config.sombras !== false });
+// Guía de novedades: se muestra una vez por versión (config.guiaVista guarda la última que se vio) y cuando se pide desde la bandeja.
+function mostrarGuia(manual) { if (catWin && !catWin.isDestroyed()) catWin.webContents.send('guia', { version: app.getVersion(), manual: !!manual }); }
+ipcMain.on('guia:vista', () => { config.guiaVista = app.getVersion(); escribirJSON(archivoConfig(), config); });
+ipcMain.on('collar:set', (_e, id) => { if (typeof id === 'string' && COLLARES.some(([i]) => i === id)) ponerAjuste('collar', id); });
 function enviarAjustes() { if (catWin && !catWin.isDestroyed()) catWin.webContents.send('ajustes', ajustesGato()); }
 function ponerAjuste(k, v) {
   config[k] = v;
@@ -886,7 +896,7 @@ app.whenReady().then(() => {
   setInterval(revisarRecordatorios, 3000);
   setTimeout(revisarRecordatorios, 2500);
   globalShortcut.register('Control+Alt+P', () => ponerPrivado(!config.privado));
-  catWin.webContents.once('did-finish-load', () => { catWin.webContents.send('privado', !!config.privado); catWin.webContents.send('skin', config.skin || 'negro'); enviarAjustes(); if (versionNueva) avisarActualizacion({ version: versionNueva }); });
+  catWin.webContents.once('did-finish-load', () => { catWin.webContents.send('privado', !!config.privado); catWin.webContents.send('skin', config.skin || 'negro'); enviarAjustes(); if (versionNueva) avisarActualizacion({ version: versionNueva }); if (config.guiaVista !== app.getVersion()) setTimeout(() => mostrarGuia(false), 2500); });
 });
 
 app.on('will-quit', () => {

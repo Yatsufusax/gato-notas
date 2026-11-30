@@ -1,7 +1,7 @@
 {
   "name": "gato-notas",
   "productName": "Gato Notas",
-  "version": "0.4.8",
+  "version": "0.5.0",
   "description": "Gato de escritorio que teclea con vos y deja notas para la siguiente persona que use la PC",
   "main": "main.js",
   "scripts": {

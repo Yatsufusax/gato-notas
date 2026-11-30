@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-const CANALES = ['cursor', 'key', 'click', 'wheel', 'notes:changed', 'panel:focus', 'privado', 'skin', 'lector:alarma', 'tema:changed', 'media:estado', 'leche', 'trav', 'ajustes', 'update:estado'];
+const CANALES = ['cursor', 'key', 'click', 'wheel', 'notes:changed', 'panel:focus', 'privado', 'skin', 'lector:alarma', 'tema:changed', 'media:estado', 'leche', 'trav', 'ajustes', 'update:estado', 'guia'];
 
 contextBridge.exposeInMainWorld('api', {
   notas: () => ipcRenderer.invoke('notes:list'),
@@ -18,7 +18,9 @@ contextBridge.exposeInMainWorld('api', {
   mediaCmd: (c) => ipcRenderer.send('media:cmd', c),
   buscarMusica: (q) => ipcRenderer.invoke('musica:buscar', q),        // → { ok, items: [{ id, titulo, artista, dur }] }
   reproducirMusica: (id) => ipcRenderer.send('musica:play', id),
-  volumenMusica: (v) => ipcRenderer.send('musica:vol', v),                // 0..1, para la música que suena dentro del gato
+  volumenMusica: (v) => ipcRenderer.send('musica:vol', v),
+  ponerCollar: (id) => ipcRenderer.send('collar:set', id),             // id de collares.js
+  guiaVista: () => ipcRenderer.send('guia:vista'),                      // la guía de novedades ya se vio en esta versión                // 0..1, para la música que suena dentro del gato
   buscarNavegador: (q) => ipcRenderer.send('media:buscar', q),         // plan B: abre YouTube Music en el navegador
   abrirPanel: (nueva) => ipcRenderer.send('panel:open', !!nueva),
   interactivo: (v) => ipcRenderer.send('cat:interactive', !!v),

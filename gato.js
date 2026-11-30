@@ -687,7 +687,7 @@
 
   // ---------- gorritos según la hora y la fecha ----------
   // 'auto': cumpleaños (config) y Año Nuevo → fiesta · 18–26 de diciembre → Navidad · de 22 a 6 h → gorro de dormir. Se cambia desde la bandeja.
-  let aj = { gorro: 'auto', cumple: '', sonido: true, contorno: true, sombras: true };
+  let aj = { collar: 'ninguno', gorro: 'auto', cumple: '', sonido: true, contorno: true, sombras: true };
   function gorroActual(d = new Date()) {
     if (aj.gorro === 'ninguno') return null;
     if (aj.gorro !== 'auto') return aj.gorro;
@@ -882,7 +882,7 @@
     if (nom === 'limpiar') { if (manual && e.lc < 0.05) e.lc = 1; e.lcIni = e.lc; }
   }
   api.on('trav', (n) => empezarTrav(n, true));
-  api.on('ajustes', (a) => { aj = { ...aj, ...a }; e.proxGorro = 0; ESTILO.contorno = aj.contorno === false ? 0 : CONTORNO_BASE; ESTILO.sombras = aj.sombras === false ? 0 : 1; });
+  api.on('ajustes', (a) => { aj = { ...aj, ...a }; e.proxGorro = 0; ESTILO.contorno = aj.contorno === false ? 0 : CONTORNO_BASE; ESTILO.sombras = aj.sombras === false ? 0 : 1; if (typeof marcarCollar === 'function') { try { marcarCollar(); } catch (err) {} } });
 
   const LARGA = { caja: 150000, pelota: 60000 };            // versión "larga" (cuando nadie usa la PC): ms que dura antes de dormirse. Cualquier movimiento del mouse o del teclado la corta
   function empezarLarga(nom) {
@@ -1437,6 +1437,7 @@
     sombraCab = { x: 515 + (cu.x - CUELLO.x) + htx, y: hs({ x: 515, y: 365 }).y + (cu.y - CUELLO.y) + hty };
     cableAtras(new DOMMatrix().translateSelf(cu.x + htx, cu.y + hty).rotateSelf((rot * 180) / Math.PI).scaleSelf(HEAD_ESC).translateSelf(-CUELLO.x, -CUELLO.y), e.wm);
     cuerpo();
+    if (aj.collar && aj.collar !== 'ninguno' && window.COLLARES) window.COLLARES.dibujar(ctx, aj.collar, P, t, !!ESTILO.contorno);   // el collar va sobre el cuerpo y debajo de la cabeza
     { const p1 = flex({ x: 375, y: 703 }), p2 = flex({ x: 631, y: 703 }); pie(p1.x, p1.y, -0.35); pie(p2.x, p2.y, 0.35); }               // las patitas traseras quedan clavadas: las caderas no se mueven
 
     catFin();
@@ -1753,6 +1754,113 @@
     if (ev.key === 'Enter') buscarAhora();
     else if (ev.key === 'Escape') cerrarBusqueda();
   });
+  // ---------- collares ----------
+  // El botón 🧣 Collar (sale al pasar el cursor por el gato) abre una cuadrícula con una miniatura de cada diseño (collares.js). Al elegir uno,
+  // main.js lo guarda en la configuración y el gato se lo pone al instante.
+  const menuCol = document.getElementById('menuCollar'), gridCol = document.getElementById('colGrid'), btnCollar = document.getElementById('btnCollar');
+  let collarAbierto = false;
+  // miniatura: pecho del gato (con el color de su skin) + collar + la barbilla encima, igual que en el gato de verdad
+  function miniCollar(cnv, tipo) {
+    const c = cnv.getContext('2d'), k = cnv.width / 300;
+    c.clearRect(0, 0, cnv.width, cnv.height);
+    c.save(); c.scale(k, k); c.translate(-365, -296);
+    c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(386, 290); c.lineTo(644, 290); c.bezierCurveTo(660, 360, 676, 430, 690, 500); c.lineTo(340, 500); c.bezierCurveTo(354, 430, 370, 360, 386, 290); c.closePath();
+    if (ESTILO.contorno) { c.strokeStyle = S.bd; c.lineWidth = 9; c.stroke(); }
+    c.fillStyle = S.pelo; c.fill();
+    window.COLLARES.dibujar(c, tipo, (x, y) => [x, y], 0, !!ESTILO.contorno);
+    c.beginPath(); c.moveTo(343, 242); c.bezierCurveTo(345, 273, 355, 301, 370, 318); c.bezierCurveTo(403, 335, 465, 350, 515, 350); c.bezierCurveTo(565, 350, 627, 335, 660, 318); c.bezierCurveTo(675, 301, 685, 273, 687, 242); c.lineTo(687, 200); c.lineTo(343, 200); c.closePath();
+    if (ESTILO.contorno) { c.strokeStyle = S.bd; c.lineWidth = 9; c.stroke(); }
+    c.fillStyle = S.pelo; c.fill();
+    c.restore();
+  }
+  function armarCollares() {
+    gridCol.textContent = '';
+    for (const [id, nombre] of window.COLLARES.LISTA) {
+      const b = document.createElement('button'); b.className = 'col'; b.dataset.id = id; b.title = nombre;
+      const cnv = document.createElement('canvas'); cnv.width = 112; cnv.height = 72;
+      miniCollar(cnv, id);
+      const l = document.createElement('span'); l.textContent = nombre;
+      b.append(cnv, l);
+      b.onclick = () => { aj.collar = id; marcarCollar(); api.ponerCollar(id); };
+      gridCol.appendChild(b);
+    }
+    marcarCollar();
+  }
+  function marcarCollar() { for (const b of gridCol.children) b.classList.toggle('sel', b.dataset.id === (aj.collar || 'ninguno')); }
+  function abrirCollares() { armarCollares(); collarAbierto = true; menuCol.classList.add('on'); mostrarTools(); }
+  function cerrarCollares() { collarAbierto = false; menuCol.classList.remove('on'); }
+  btnCollar.onclick = (ev) => { ev.stopPropagation(); if (collarAbierto) cerrarCollares(); else abrirCollares(); };
+  document.getElementById('colX').onclick = cerrarCollares;
+  document.addEventListener('click', (ev) => { if (collarAbierto && !ev.target.closest('#menuCollar, #btnCollar, #guia')) cerrarCollares(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') cerrarCollares(); });
+
+  // ---------- guía de novedades ----------
+  // Se muestra sola la primera vez después de actualizar (main.js manda 'guia') y cuando se elige "Ver novedades" en la bandeja.
+  // Cada paso con 🔘 pide que el usuario lo pruebe de verdad (abre el buscador, abre los collares) antes de dejar seguir.
+  // Para la próxima versión: cambiá el contenido de PASOS (y poné en package.json la versión nueva: así se vuelve a mostrar una vez).
+  const guiaEl = document.getElementById('guia'), gTit = document.getElementById('gTit'), gTxt = document.getElementById('gTxt'), gDemo = document.getElementById('gDemo');
+  const gPista = document.getElementById('gPista'), gProbar = document.getElementById('gProbar'), gSig = document.getElementById('gSig'), gPuntos = document.getElementById('gPuntos');
+  const demoMusica = () => { const d = document.createElement('div'); d.className = 'g-mini'; d.innerHTML = '<span class="cov"></span><span class="ls"><i></i><i></i></span><span class="bt"><b></b><b class="p"></b><b></b></span>'; return d; };
+  const demoCollares = () => {
+    const d = document.createElement('div'); d.className = 'g-collares';
+    for (const id of ['clasico', 'corazon', 'lazo', 'perlas', 'punk']) { const cnv = document.createElement('canvas'); cnv.width = 116; cnv.height = 74; miniCollar(cnv, id); d.appendChild(cnv); }
+    return d;
+  };
+  const PASOS = [
+    { t: '¡Gato Notas se actualizó!', x: 'Esta versión trae dos novedades: un reproductor de música y collares para el gato. Te las muestro tocando, así sabés dónde están.', sig: 'Empezar' },
+    { t: '🎵 Ahora el gato tiene música', x: 'Buscá una canción y suena dentro del gato. Abajo del teclado aparece una barrita con la portada, el título y los botones: anterior, pausa, siguiente, volumen y buscar.',
+      demo: demoMusica, btn: 'Probar el buscador', pista: 'Tocá «Probar el buscador»: se abre la lupa abajo. Escribí una canción y apretá Enter.', pista2: '¡Eso es! Al elegir un resultado, la canción suena y aparece la barrita. Seguimos →',
+      accion: () => { cerrarCollares(); abrirBusqueda(); }, resaltar: 'btnMus', sig: 'Siguiente' },
+    { t: '🧣 Collares para el gato', x: 'Elegí entre 8 diseños: cascabel, corazón, lazo, pañuelo, perlas, cadena, punk… El gato se lo pone al instante y queda guardado.',
+      demo: demoCollares, btn: 'Elegir un collar', pista: 'Tocá «Elegir un collar» y después uno de los diseños: mirá cómo se lo pone.', pista2: '¡Qué lindo! Podés cambiarlo o sacarlo cuando quieras con el botón 🧣 Collar.',
+      accion: () => { if (buscando) cerrarBusqueda(); abrirCollares(); }, resaltar: 'btnCollar', sig: 'Siguiente' },
+    { t: '¡Listo, a usarlo!', x: 'Los botones 🎵 Música y 🧣 Collar aparecen cuando pasás el cursor por el gato. Si querés ver esta guía de nuevo: ícono de la bandeja → «Ver novedades de esta versión».', sig: '¡A usarlo!', firma: 'Gracias por leer 💛 · creado por Aleiiisiii' }
+  ];
+  let gPaso = 0, gHecho = false, gActiva = false, gTimer = null;
+  function pintarPaso() {
+    const p = PASOS[gPaso];
+    gTit.textContent = p.t; gTxt.textContent = p.x;
+    gDemo.textContent = ''; if (p.demo) gDemo.appendChild(p.demo());
+    gPista.textContent = p.pista || '';
+    document.getElementById('gFirma').textContent = p.firma || '';
+    gProbar.classList.toggle('on', !!p.btn); gProbar.textContent = p.btn || '';
+    gSig.textContent = p.sig; gSig.disabled = !!p.accion && !gHecho;
+    gPuntos.textContent = '';
+    PASOS.forEach((_, i) => { const d = document.createElement('i'); if (i <= gPaso) d.className = 'on'; gPuntos.appendChild(d); });
+    for (const id of ['btnMus', 'btnCollar']) document.getElementById(id).classList.toggle('pulso', !!p.resaltar && p.resaltar === id);
+    if (p.resaltar) mostrarTools();
+  }
+  function iniciarGuia(d) {
+    if (gActiva) return;
+    gActiva = true; gPaso = 0; gHecho = false;
+    document.getElementById('gVer').textContent = (d && d.version) || '';
+    guiaEl.classList.add('on');
+    clearInterval(gTimer); gTimer = setInterval(() => { if (PASOS[gPaso].resaltar) mostrarTools(); }, 4000);   // los botones laterales se quedan a la vista mientras se explican
+    pintarPaso();
+  }
+  function cerrarGuia() {
+    gActiva = false; clearInterval(gTimer);
+    guiaEl.classList.remove('on');
+    for (const id of ['btnMus', 'btnCollar']) document.getElementById(id).classList.remove('pulso');
+    if (buscando) cerrarBusqueda();
+    cerrarCollares();
+    api.guiaVista();
+  }
+  gProbar.onclick = () => {
+    const p = PASOS[gPaso];
+    p.accion(); gHecho = true; gSig.disabled = false;
+    gPista.textContent = p.pista2 || '';
+  };
+  gSig.onclick = () => {
+    if (gPaso >= PASOS.length - 1) { cerrarGuia(); return; }
+    if (buscando) cerrarBusqueda();
+    cerrarCollares();
+    gPaso++; gHecho = false; pintarPaso();
+  };
+  document.getElementById('gSaltar').onclick = cerrarGuia;
+  api.on('guia', (d) => iniciarGuia(d));
+
   notas = await api.notas();
   setTimeout(pintarGlobito, 1500);
 
@@ -1974,7 +2082,7 @@
   document.addEventListener('mousemove', (ev) => {
     if (arrastre) { api.mover(arrastre.wx + ev.screenX - arrastre.sx, arrastre.wy + ev.screenY - arrastre.sy); return; }
     if (e.caricia && !e.demoCar) return;
-    const sobre = ev.target.closest && ev.target.closest('#bubble, #upd, #tools, #badge, #media, #resultados, #mas, #menuAnim, #tareas');
+    const sobre = ev.target.closest && ev.target.closest('#bubble, #upd, #tools, #badge, #media, #resultados, #mas, #menuAnim, #tareas, #menuCollar, #guia');
     if (sobre && ev.target.closest('#tareas')) e.mouseT = -1e9;   // sobre la ventana de tareas la patita suelta el mouse
     let sobreGato = false;
     if (ev.target === cv) {
